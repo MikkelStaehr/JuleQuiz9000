@@ -18,7 +18,7 @@ const EditorMap = dynamic(() => import("@/lib/answerTypes/geo/maps").then((m) =>
 
 // ───────────── raw quiz.json shape (what is saved) ─────────────
 
-type AnswerType = "draw" | "geo" | "true-false";
+type AnswerType = "draw" | "geo" | "true-false" | "choice";
 type Scoring = "closest" | "manual-parts" | "manual";
 type Media = "none" | "image" | "audio" | "video";
 
@@ -54,7 +54,7 @@ interface RawRound {
   [extra: string]: unknown;
 }
 
-const TYPE_LABEL: Record<AnswerType, string> = { draw: "Tegning", geo: "Kort (hvor er vi?)", "true-false": "Sandt / falsk" };
+const TYPE_LABEL: Record<AnswerType, string> = { draw: "Tegning", geo: "Kort (hvor er vi?)", "true-false": "Sandt / falsk", choice: "Svarmuligheder (A–D)" };
 const SCORING_LABEL: Record<Scoring, string> = {
   closest: "Tættest på (quizmaster aflæser tallet)",
   "manual-parts": "Pr. del (✓/✗ pr. del, fx Sang + Kunstner)",
@@ -69,14 +69,31 @@ const LABEL_PRESETS = [
 
 const newKey = () => `q-${Math.random().toString(36).slice(2, 8)}`;
 
+interface RawOption {
+  text: string;
+  country?: string | null;
+}
+const LETTERS = ["A", "B", "C", "D"];
+const blankOptions = (): RawOption[] => [{ text: "" }, { text: "" }, { text: "" }, { text: "" }];
+const optionsOf = (q: RawQuestion): RawOption[] => (Array.isArray(q.options) ? (q.options as RawOption[]) : []);
+
 function defaultAnswer(r: RawRound): unknown {
+  if (r.answerType === "choice") return 0;
   if (r.answerType === "true-false") return true;
   if (r.answerType === "geo") return { lat: 55.6761, lng: 12.5683, label: "" };
   return r.scoring === "closest" ? 0 : "";
 }
 
 function newQuestion(r: RawQuestion | null, round: RawRound): RawQuestion {
-  return { key: newKey(), text: "", mediaType: round.answerType === "geo" ? "image" : "none", mediaUrl: null, answer: defaultAnswer(round), ...(r ?? {}) };
+  return {
+    key: newKey(),
+    text: "",
+    mediaType: round.answerType === "geo" ? "image" : "none",
+    mediaUrl: null,
+    answer: defaultAnswer(round),
+    ...(round.answerType === "choice" ? { options: blankOptions() } : {}),
+    ...(r ?? {}),
+  };
 }
 
 function newRound(n: number): RawRound {
@@ -85,7 +102,14 @@ function newRound(n: number): RawRound {
   return r;
 }
 
-/** Make answers fit a (changed) round type / scoring. */
+/** Make a question fit a (changed) round type / scoring: the answer, and options for choice rounds. */
+function coerceQuestion(q: RawQuestion, r: RawRound): RawQuestion {
+  if (r.answerType !== "choice") return { ...q, answer: coerceAnswer(q, r) };
+  const options = optionsOf(q).length >= 2 ? optionsOf(q) : blankOptions();
+  const a = q.answer;
+  return { ...q, options, answer: typeof a === "number" && Number.isInteger(a) && a >= 0 && a < options.length ? a : 0 };
+}
+
 function coerceAnswer(q: RawQuestion, r: RawRound): unknown {
   const a = q.answer;
   if (r.answerType === "true-false") return typeof a === "boolean" ? a : true;
@@ -201,6 +225,12 @@ export function QuizEditor({ initial }: { initial: unknown }) {
         <p className={`mb-4 rounded-xl px-4 py-3 text-sm ${msg.kind === "ok" ? "bg-emerald-400/15 text-emerald-200" : "border border-alarm/40 bg-alarm/10 text-[#ffc9ca]"}`}>{msg.text}</p>
       )}
 
+      <datalist id="country-list">
+        {COUNTRIES.map((c) => (
+          <option key={c.code} value={c.name} />
+        ))}
+      </datalist>
+
       <div className="grid gap-5 lg:grid-cols-[280px_1fr]">
         {/* rounds */}
         <aside className="space-y-2">
@@ -243,7 +273,7 @@ export function QuizEditor({ initial }: { initial: unknown }) {
               onChange={(patch, coerce) =>
                 update((rs) => {
                   const r = { ...rs[sel], ...patch };
-                  if (coerce) r.questions = r.questions.map((q) => ({ ...q, answer: coerceAnswer(q, r) }));
+                  if (coerce) r.questions = r.questions.map((q) => coerceQuestion(q, r));
                   rs[sel] = r;
                   return rs;
                 })
@@ -432,6 +462,12 @@ function RoundSettings({ round, onChange, onDelete }: { round: RawRound; onChang
               </Field>
             )}
           </>
+        )}
+
+        {round.answerType === "choice" && (
+          <Field label="Point for rigtigt svar" hint="Forkert eller intet svar = 0">
+            <NumberInput value={round.pointsCorrect ?? 1} onChange={(n) => onChange({ pointsCorrect: n ?? 1 })} integer />
+          </Field>
         )}
       </div>
     </div>
@@ -655,6 +691,7 @@ function AnswerField({ round, q, onChange }: { round: RawRound; q: RawQuestion; 
     );
   }
   if (round.answerType === "geo") return <GeoAnswer q={q} onChange={onChange} />;
+  if (round.answerType === "choice") return <ChoiceAnswer q={q} onChange={onChange} />;
   if (round.scoring === "closest") {
     const unit = typeof q.unit === "string" ? q.unit : (round.unit ?? "");
     return (
@@ -765,6 +802,84 @@ const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
 
 const COUNTRIES = typeof Intl !== "undefined" ? countryList() : [];
 
+/** "Japan" / "jp" / "Japa" (unique prefix) → the country */
+function findCountry(v: string) {
+  const t = v.trim().toLowerCase();
+  if (!t) return undefined;
+  const prefix = COUNTRIES.filter((c) => c.name.toLowerCase().startsWith(t));
+  return COUNTRIES.find((c) => c.name.toLowerCase() === t) ?? COUNTRIES.find((c) => c.code.toLowerCase() === t) ?? (prefix.length === 1 ? prefix[0] : undefined);
+}
+
+/** choice: 2–4 options (text and/or a country with its flag); click the letter to mark the right one. */
+function ChoiceAnswer({ q, onChange }: { q: RawQuestion; onChange: (patch: Partial<RawQuestion>) => void }) {
+  const options = optionsOf(q);
+  const answer = typeof q.answer === "number" ? q.answer : 0;
+  const set = (i: number, patch: Partial<RawOption>) => onChange({ options: options.map((o, k) => (k === i ? { ...o, ...patch } : o)) });
+  const remove = (i: number) =>
+    onChange({ options: options.filter((_, k) => k !== i), answer: answer === i ? 0 : answer > i ? answer - 1 : answer });
+  return (
+    <Field label="Svarmuligheder" hint="Klik på bogstavet ved det rigtige svar. Et land giver et flag ved svaret – teksten kan stå tom, så bruges landets navn.">
+      <div className="space-y-2">
+        {options.map((o, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <button
+              type="button"
+              title="Markér som rigtigt svar"
+              onClick={() => onChange({ answer: i })}
+              className={`grid h-10 w-10 shrink-0 place-items-center rounded-full font-black ${answer === i ? "bg-emerald-400 text-ink" : "border border-gold/30 text-gold hover:border-gold"}`}
+            >
+              {answer === i ? "✓" : LETTERS[i]}
+            </button>
+            <input className={`${input} min-w-0 flex-1`} value={o.text} maxLength={80} placeholder={`Svar ${LETTERS[i]}`} onChange={(e) => set(i, { text: e.target.value })} />
+            <OptionCountry key={o.country ?? ""} value={o.country ?? null} onChange={(c) => set(i, { country: c ?? undefined })} />
+            <IconBtn label="Fjern svarmulighed" disabled={options.length <= 2} onClick={() => remove(i)}>
+              ✕
+            </IconBtn>
+          </div>
+        ))}
+        {options.length < 4 && (
+          <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" onClick={() => onChange({ options: [...options, { text: "" }] })}>
+            + Svarmulighed
+          </button>
+        )}
+      </div>
+    </Field>
+  );
+}
+
+/** Small country picker for one option: flag + name. */
+function OptionCountry({ value, onChange }: { value: string | null; onChange: (code: string | null) => void }) {
+  const [text, setText] = useState(value ? countryName(value) : "");
+  const [bad, setBad] = useState(false);
+  const commit = (t: string) => {
+    if (!t.trim()) return (setBad(false), onChange(null));
+    const hit = findCountry(t);
+    if (!hit) return setBad(true);
+    setBad(false);
+    setText(hit.name);
+    onChange(hit.code);
+  };
+  return (
+    <div className="flex w-40 shrink-0 items-center gap-1.5">
+      {value ? <Flag code={value} className="h-6" /> : <span className="grid h-6 w-9 place-items-center rounded bg-pine-950/60 text-[9px] text-cream/30">flag</span>}
+      <input
+        className={`${input} min-w-0 flex-1 text-sm ${bad ? "border-alarm" : ""}`}
+        list="country-list"
+        value={text}
+        placeholder="Land"
+        title={bad ? "Kender ikke det land – vælg fra listen" : "Land (valgfrit) – giver et flag"}
+        onChange={(e) => {
+          setText(e.target.value);
+          setBad(false);
+          if (COUNTRIES.some((c) => c.name === e.target.value)) commit(e.target.value);
+        }}
+        onBlur={() => commit(text)}
+        onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), commit(text))}
+      />
+    </div>
+  );
+}
+
 /** Country picker: type the Danish name (datalist), shows the flag. */
 function CountryField({ value, onChange }: { value: string | null; onChange: (code: string | null) => void }) {
   const [text, setText] = useState(value ? countryName(value) : "");
@@ -775,19 +890,14 @@ function CountryField({ value, onChange }: { value: string | null; onChange: (co
       setBad(false);
       return onChange(null);
     }
-    const hit =
-      COUNTRIES.find((c) => c.name.toLowerCase() === v.toLowerCase()) ??
-      COUNTRIES.find((c) => c.code === v.toUpperCase()) ??
-      (COUNTRIES.filter((c) => c.name.toLowerCase().startsWith(v.toLowerCase())).length === 1
-        ? COUNTRIES.find((c) => c.name.toLowerCase().startsWith(v.toLowerCase()))
-        : undefined);
+    const hit = findCountry(v);
     if (!hit) return setBad(true);
     setBad(false);
     setText(hit.name);
     onChange(hit.code);
   };
   return (
-    <Field label="Land (valgfrit)" hint="Vises med flag på storskærm og holdskærme – fx til “Er det lovligt?”, hvor loven afhænger af landet">
+    <Field label="Land (valgfrit)" hint="Vises med flag på storskærm og holdskærme – fx til “Jul rundt om i verden”">
       <div className="flex items-center gap-3">
         {value ? <Flag code={value} className="h-9" /> : <span className="grid h-9 w-[54px] place-items-center rounded bg-pine-950/60 text-xs text-cream/30">flag</span>}
         <input
@@ -818,11 +928,6 @@ function CountryField({ value, onChange }: { value: string | null; onChange: (co
         )}
       </div>
       {bad && <span className="block text-xs text-[#ffb4b6]">Kender ikke det land – vælg fra listen</span>}
-      <datalist id="country-list">
-        {COUNTRIES.map((c) => (
-          <option key={c.code} value={c.name} />
-        ))}
-      </datalist>
     </Field>
   );
 }

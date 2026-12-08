@@ -1,6 +1,6 @@
 "use client";
 
-// Demo mode: realistic answers for the 4 simulated teams, for all three answer types.
+// Demo mode: realistic answers for the 4 simulated teams, for every answer type.
 import { CANVAS_H, CANVAS_W } from "@/components/DrawingCanvas";
 import { formatDa } from "@/lib/format";
 import type { Question } from "@/lib/answerTypes/types";
@@ -106,6 +106,12 @@ export function demoAnswer(q: Question, skill: number): DemoAnswer {
     case "true-false": {
       const right = Math.random() < 0.45 + skill * 0.4;
       return { value: { choice: right ? q.answer : !q.answer }, wager: q.wagerEnabled ? pick([1, 1, 2, 2, 3]) : null };
+    }
+    case "choice": {
+      const count = Array.isArray(q.extra.options) ? q.extra.options.length : 2;
+      const facit = q.answer as number;
+      const wrong = Array.from({ length: count }, (_, i) => i).filter((i) => i !== facit);
+      return { value: { choice: Math.random() < 0.4 + skill * 0.45 ? facit : pick(wrong) }, wager: null };
     }
   }
 }

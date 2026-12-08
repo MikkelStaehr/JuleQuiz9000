@@ -454,6 +454,7 @@ const AUTO_MS = { drawing: 3500, step: 4500, last: 6000 };
 function pointsRule(q: Question) {
   const m = q.pointMultiplier > 1 ? ` × ${q.pointMultiplier}` : "";
   if (q.answerType === "true-false") return q.wagerEnabled ? `±satsning (1–3)${m}` : `rigtigt = ${q.pointsCorrect}${m}`;
+  if (q.answerType === "choice") return `rigtigt = ${q.pointsCorrect}${m}`;
   if (q.answerType === "geo" || q.scoring === "closest") return `tættest: ${q.pointsByRank.join("/")}${m}`;
   if (q.scoring === "manual-parts") return `${q.pointsCorrect} pr. del (${q.parts.join(", ")})${m}`;
   return `manuelt ${q.manualPoints.join("/")}${m}`;

@@ -3,6 +3,10 @@
 // Answer-type registry (client): type → PlayInput / Reveal / AdminView (+ optional DisplayQuestion).
 // Pure logic lives next to it: meta.ts (defaults, payloads, reveal steps) and scoring.ts (score.ts per type).
 import type { ComponentType } from "react";
+import ChoiceAdminView from "./choice/AdminView";
+import { ChoiceDisplayQuestion } from "./choice/components";
+import ChoicePlayInput from "./choice/PlayInput";
+import ChoiceReveal from "./choice/Reveal";
 import DrawAdminView from "./draw/AdminView";
 import DrawPlayInput from "./draw/PlayInput";
 import DrawReveal from "./draw/Reveal";
@@ -37,4 +41,5 @@ export const REGISTRY: Record<AnswerTypeId, AnswerTypeUI> = {
     AdminView: TrueFalseAdminView,
     DisplayQuestion: TrueFalseDisplayQuestion,
   },
+  choice: { PlayInput: ChoicePlayInput, Reveal: ChoiceReveal, AdminView: ChoiceAdminView, DisplayQuestion: ChoiceDisplayQuestion },
 };

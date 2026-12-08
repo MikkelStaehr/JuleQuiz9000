@@ -1,8 +1,8 @@
 // Shared types for the answer-type registry. Pure (no React) – importable from tests (node --test).
 import type { ReviewInfo } from "../review.ts";
 
-export type AnswerTypeId = "draw" | "geo" | "true-false";
-export const ANSWER_TYPES: AnswerTypeId[] = ["draw", "geo", "true-false"];
+export type AnswerTypeId = "draw" | "geo" | "true-false" | "choice";
+export const ANSWER_TYPES: AnswerTypeId[] = ["draw", "geo", "true-false", "choice"];
 
 /** How "draw" rounds are scored (set on the round). */
 export type DrawScoring = "closest" | "manual-parts" | "manual";
@@ -28,7 +28,7 @@ export interface Question {
   mediaUrl: string | null;
   timerSeconds: number;
   answerType: AnswerTypeId;
-  /** draw/closest: number · draw/manual*: text shown as facit · geo: {lat,lng,label} · true-false: boolean */
+  /** draw/closest: number · draw/manual*: text shown as facit · geo: {lat,lng,label} · true-false: boolean · choice: option index */
   answer: unknown;
   showTextOnPlay: boolean;
   revealMediaUrl: string | null;
@@ -94,6 +94,9 @@ export interface PublicQuestion {
 export interface DrawValue { path: string }
 export interface GeoValue { lat: number; lng: number }
 export interface TrueFalseValue { choice: boolean }
+export interface ChoiceValue { choice: number }
+/** choice: one answer option (text and/or a country shown with its flag) */
+export interface ChoiceOption { text: string; country?: string | null }
 export interface ClosestJudgment { read?: number | null; invalid?: boolean }
 export interface PartsJudgment { parts?: (boolean | null)[] }
 export interface ManualJudgment { points?: number }

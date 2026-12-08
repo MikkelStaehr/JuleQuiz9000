@@ -29,13 +29,14 @@ Live julequiz bygget med Next.js 16 (App Router, TypeScript, Tailwind v4). Den d
 
 ## Svartyper (`lib/answerTypes/<type>/`)
 
-Hver svartype har sin egen mappe med `PlayInput.tsx` (holdet), `Reveal.tsx` (storskærm), `AdminView.tsx` (quizmaster) og `score.ts` (en ren funktion). Fælles kode ligger i `meta.ts` (defaults, offentlige/afslørede felter og antal reveal-trin), `scoring.ts` (multiplikator) og `registry.tsx`.
+Der er fire svartyper. Hver svartype har sin egen mappe med `PlayInput.tsx` (holdet), `Reveal.tsx` (storskærm), `AdminView.tsx` (quizmaster) og `score.ts` (en ren funktion). Fælles kode ligger i `meta.ts` (defaults, offentlige/afslørede felter og antal reveal-trin), `scoring.ts` (multiplikator) og `registry.tsx`.
 
 | Type         | Input                                                    | Scoring                                                                                       | Reveal                                                           |
 | ------------ | -------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | `draw`       | Canvas med pen, viskelæder, fortryd, ryd og 3 tykkelser. PNG'en uploades ved lås | Sættes på runden med `scoring`: **closest** (quizmaster indtaster den aflæste værdi eller vælger "ugyldig", så rangeres holdene efter afstand), **manual-parts** (✓/✗ pr. del) eller **manual** (0/1/2) | Én tegning ad gangen med zoom, så alle i grid, så facit (og rangliste ved closest) |
 | `geo`        | Leaflet/OSM-kort, hvor holdet trykker for at sætte eller flytte en nål. Street View-billedet kan foldes sammen og vises i fuld skærm med zoom | Haversine-afstand i km. Placeringerne giver 3/2/1 (`pointsByRank`) | Først nåle, så facit-nål, så linjer med km, så rangliste          |
 | `true-false` | To store knapper (`labels`) og satsning 1–3, hvis `wagerEnabled` er slået til | Uden satsning giver rigtigt svar `pointsCorrect`. Med satsning giver rigtigt +sats og forkert −sats | Alle kort vendes samtidig, så facit og pointændring, og til sidst evt. `revealMediaUrl` |
+| `choice`     | 2–4 knapper (A–D) fra spørgsmålets `options`. Hver svarmulighed har tekst og/eller et land (`country`), som vises med flag | Rigtigt svar giver `pointsCorrect`, forkert eller intet svar giver 0 | Holdene vises under den svarmulighed, de valgte, så lyser facit op med point, og til sidst evt. `revealMediaUrl` |
 
 Uafgjort ved rangbaseret scoring: holdene deler placeringen og pointene, og den næste placering springes over (1, 1, 3). Hold uden svar rangeres sidst og får 0.
 
@@ -49,8 +50,11 @@ Uafgjort ved rangbaseret scoring: holdene deler placeringen og pointene, og den 
     { "number": 2, "title": "Hvor fanden er vi?", "answerType": "geo",
       "questions": [{ "key": "r2q1", "text": "…", "mediaType": "image", "mediaUrl": "/media/streetview.jpg",
                       "answer": { "lat": 55.33, "lng": 8.76, "label": "Ribe, Danmark" }, "mapStart": { "lat": 56, "lng": 10.4, "zoom": 6 } }] },
-    { "number": 3, "title": "Er det lovligt?", "answerType": "true-false", "labels": { "true": "LOVLIGT", "false": "ULOVLIGT" }, "wagerEnabled": false,
-      "questions": [{ "key": "r3q1", "text": "…", "mediaType": "none", "mediaUrl": null, "answer": false, "revealMediaUrl": null }] },
+    { "number": 3, "title": "Jul rundt om i verden", "answerType": "choice", "pointsCorrect": 1,
+      "questions": [{ "key": "r3q1", "text": "I hvilket land spiser man KFC til jul?", "mediaType": "none", "mediaUrl": null,
+                      "options": [{ "text": "", "country": "JP" }, { "text": "USA", "country": "US" }, { "text": "Kartoffelland" }], "answer": 0 }] },
+    { "number": 4, "title": "Fake News – Christmas Edition", "answerType": "true-false", "labels": { "true": "ÆGTE", "false": "FAKE" }, "wagerEnabled": false,
+      "questions": [{ "key": "r4q1", "text": "…", "mediaType": "none", "mediaUrl": null, "answer": false, "revealMediaUrl": null }] },
     { "number": 5, "title": "Musikalsk forvirring", "answerType": "draw", "scoring": "manual-parts", "parts": ["Sang", "Kunstner"],
       "questions": [{ "key": "r5q1", "text": "…", "mediaType": "audio", "mediaUrl": "/media/…", "answer": "Titel · Kunstner" }] },
     { "number": 6, "title": "Hvad har de anmeldt?", "answerType": "draw", "scoring": "manual", "manualPoints": [0, 1, 2],

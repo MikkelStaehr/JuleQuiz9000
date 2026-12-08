@@ -1,4 +1,5 @@
 // Per-type metadata shared by server (quiz loader, actions) and client (play/display/admin). Pure.
+import { choiceOptions, LETTERS, MAX_OPTIONS, MIN_OPTIONS, optionLabel } from "./choice/score.ts";
 import type { AnswerTypeId, Question, TrueFalseLabels } from "./types.ts";
 
 export interface TypeMeta {
@@ -76,5 +77,25 @@ export const META: Record<AnswerTypeId, TypeMeta> = {
     publicPayload: (q) => ({ labels: q.labels, wagerEnabled: q.wagerEnabled }),
     revealPayload: (q) => ({ answer: q.answer, labels: q.labels, revealMediaUrl: q.revealMediaUrl }),
     answerText: (q) => (q.answer ? q.labels.true : q.labels.false),
+  },
+
+  choice: {
+    label: "Svarmuligheder",
+    defaults: { timerSeconds: 20, pointsByRank: [], pointsCorrect: 1 },
+    revealSteps: (r) => (r?.revealMediaUrl ? 3 : 2), // 1 who chose what · 2 facit + points · (3 revealMediaUrl)
+    validate(q) {
+      const opts = choiceOptions(q.extra.options);
+      if (!Array.isArray(q.extra.options) || opts.length < MIN_OPTIONS || (q.extra.options as unknown[]).length > MAX_OPTIONS)
+        throw new Error(`options skal have ${MIN_OPTIONS}–${MAX_OPTIONS} svarmuligheder`);
+      opts.forEach((o, i) => {
+        if (!o.text && !o.country) throw new Error(`svarmulighed ${LETTERS[i]} mangler tekst eller land`);
+        if (o.text.length > 80) throw new Error(`svarmulighed ${LETTERS[i]} er for lang (maks 80 tegn)`);
+      });
+      if (!Number.isInteger(q.answer) || (q.answer as number) < 0 || (q.answer as number) >= opts.length)
+        throw new Error("answer skal pege på en af svarmulighederne (0 = A, 1 = B …)");
+    },
+    publicPayload: (q) => ({ options: choiceOptions(q.extra.options) }),
+    revealPayload: (q) => ({ answer: q.answer, options: choiceOptions(q.extra.options), revealMediaUrl: q.revealMediaUrl }),
+    answerText: (q) => `${LETTERS[q.answer as number]}: ${optionLabel(choiceOptions(q.extra.options)[q.answer as number])}`,
   },
 };
