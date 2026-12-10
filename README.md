@@ -67,6 +67,7 @@ Uafgjort ved rangbaseret scoring: holdene deler placeringen og pointene, og den 
 
 Felter pr. runde:
 
+- `practice: true` gør runden til en **prøverunde**, så holdene kan prøve knapperne af før quizzen. Prøverunder skal ligge først. De vises som "Prøverunde (tæller ikke)", holdene ser facit og point, men pointene tæller aldrig med i stillingen, og der vises ikke scoreboard efter dem.
 - `pointMultiplier` er 1 som standard. Er den over 1, viser storskærmen "DOBBELT POINT" ved rundestart.
 - `defaultTimerSeconds` er standardtiden for rundens spørgsmål.
 - `pointsByRank`, `pointsCorrect` og `manualPoints` styrer pointgivningen.

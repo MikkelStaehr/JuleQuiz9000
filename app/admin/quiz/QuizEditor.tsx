@@ -45,6 +45,8 @@ interface RawRound {
   labels?: { true: string; false: string };
   wagerEnabled?: boolean;
   pointMultiplier?: number;
+  /** Practice round: comes first, points never count */
+  practice?: boolean;
   defaultTimerSeconds?: number;
   pointsByRank?: number[];
   pointsCorrect?: number;
@@ -245,7 +247,7 @@ export function QuizEditor({ initial }: { initial: unknown }) {
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-[10px] font-semibold uppercase tracking-widest text-gold">Runde {i + 1}</p>
+                  <p className="text-[10px] font-semibold uppercase tracking-widest text-gold">{roundName(rounds, i)}</p>
                   <p className="truncate font-semibold">{r.title || "Uden titel"}</p>
                   <p className="text-xs text-cream/50">
                     {TYPE_LABEL[r.answerType]} · {r.questions.length} spm.
@@ -262,12 +264,23 @@ export function QuizEditor({ initial }: { initial: unknown }) {
           <button className="btn btn-ghost w-full" onClick={() => (update((rs) => [...rs, newRound(rs.length + 1)]), setSel(rounds.length))}>
             + Tilføj runde
           </button>
+          <button
+            className="btn btn-ghost w-full text-xs"
+            onClick={() => {
+              const at = rounds.findIndex((r) => !r.practice) === -1 ? rounds.length : rounds.findIndex((r) => !r.practice);
+              update((rs) => [...rs.slice(0, at), { ...newRound(at + 1), title: "Prøverunde", practice: true }, ...rs.slice(at)]);
+              setSel(at);
+            }}
+          >
+            + Tilføj prøverunde
+          </button>
         </aside>
 
         {/* selected round */}
         {round ? (
           <section className="space-y-5">
             <RoundSettings
+              name={roundName(rounds, sel)}
               key={`${sel}-${round.answerType}-${round.scoring ?? ""}`}
               round={round}
               onChange={(patch, coerce) =>
@@ -341,14 +354,38 @@ function Field({ label, hint, children, className = "" }: { label: string; hint?
 
 const input = "field py-2";
 
-function RoundSettings({ round, onChange, onDelete }: { round: RawRound; onChange: (patch: Partial<RawRound>, coerceAnswers?: boolean) => void; onDelete: () => void }) {
+/** "Prøverunde" / "Runde 3" – practice rounds don't take a number. */
+function roundName(rounds: RawRound[], i: number) {
+  if (rounds[i]?.practice) return "Prøverunde";
+  return `Runde ${rounds.slice(0, i + 1).filter((r) => !r.practice).length}`;
+}
+
+function RoundSettings({
+  name,
+  round,
+  onChange,
+  onDelete,
+}: {
+  name: string;
+  round: RawRound;
+  onChange: (patch: Partial<RawRound>, coerceAnswers?: boolean) => void;
+  onDelete: () => void;
+}) {
   const [partsText, setPartsText] = useState((round.parts ?? []).join(", "));
   return (
     <div className="card-dark space-y-4 p-5">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="font-display text-3xl">Runde {round.number}</h2>
-        <button className="btn btn-danger" onClick={onDelete}>Slet runde</button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-display text-3xl">{name}</h2>
+        <div className="flex items-center gap-4">
+          <Toggle label="Prøverunde (point tæller ikke)" checked={round.practice === true} onChange={(v) => onChange({ practice: v || undefined })} />
+          <button className="btn btn-danger" onClick={onDelete}>Slet runde</button>
+        </div>
       </div>
+      {round.practice && (
+        <p className="rounded-xl bg-gold/10 px-4 py-2 text-sm text-gold-soft">
+          Prøverunder spilles før runde 1, så holdene kan prøve knapperne af. De skal ligge øverst i listen. Holdene ser facit og point, men pointene tæller ikke i stillingen.
+        </p>
+      )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Field label="Titel" className="sm:col-span-2">
           <input className={input} value={round.title} onChange={(e) => onChange({ title: e.target.value })} />

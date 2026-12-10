@@ -233,7 +233,10 @@ function TeamScreen({ session, onLeave }: { session: Session; onLeave: () => voi
           )}
           {typeof state.reveal_payload?.source === "string" && <p className="text-xs text-cream/50">Kilde: {state.reveal_payload.source}</p>}
           {myScore ? (
-            <p className={`animate-pop mt-4 text-3xl font-bold ${myScore.points < 0 ? "fun-nope text-[#ff8a8d]" : "text-gold"}`}>{signed(myScore.points)} point</p>
+            <p className={`animate-pop mt-4 text-3xl font-bold ${myScore.points < 0 ? "fun-nope text-[#ff8a8d]" : "text-gold"}`}>
+              {signed(myScore.points)} point
+              {state.current_round === 0 && <span className="block text-sm font-semibold text-cream/60">prøverunde – tæller ikke</span>}
+            </p>
           ) : (
             <p className="mt-4 text-cream/50">Point kommer…</p>
           )}
@@ -250,9 +253,10 @@ function TeamScreen({ session, onLeave }: { session: Session; onLeave: () => voi
       ) : (
         <Center>
           <p className="text-xs font-semibold uppercase tracking-[0.3em] text-gold">
-            Runde {state.current_round} · {state.round_title}
+            {state.current_round === 0 ? "Prøverunde" : `Runde ${state.current_round}`} · {state.round_title}
           </p>
           <p className="font-display text-4xl font-semibold">I er klar!</p>
+          {state.current_round === 0 && <p className="text-gold-soft">Prøv det af – pointene tæller ikke</p>}
           {state.point_multiplier > 1 && (
             <p className="animate-pop rounded-full bg-gold px-4 py-1.5 text-sm font-bold uppercase tracking-widest text-ink">{multiplierLabel(state.point_multiplier)}</p>
           )}

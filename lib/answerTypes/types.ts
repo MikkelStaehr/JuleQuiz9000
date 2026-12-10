@@ -20,6 +20,8 @@ export interface Question {
   key: string;
   round: number;
   roundTitle: string;
+  /** Practice round ("Prøverunde"): round 0, points are shown but never count. */
+  practice: boolean;
   /** 1-based position in the round */
   index: number;
   roundSize: number;

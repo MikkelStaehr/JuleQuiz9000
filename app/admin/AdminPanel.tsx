@@ -113,7 +113,9 @@ export function AdminPanel({ quiz, initialGame, teamCodes }: { quiz: Question[];
   useEffect(() => {
     if (phase !== "reveal" || !gameId || !q || autoSteps === 0) return;
     const last = autoStep >= autoSteps;
-    // the last step ALWAYS moves on to the standings; the toggle only decides whether earlier steps advance by themselves
+    // the last step ALWAYS moves on to the standings; the toggle only decides whether earlier steps advance by themselves.
+    // Practice rounds don't count → no standings; the quizmaster presses "Næste".
+    if (last && q.practice) return;
     if (!autoReveal && !last) return;
     // the last step gets extra reading time for an explanation (≈ 55 ms per character, max 20 s in total)
     const readMs = q.explanation ? Math.min(14_000, q.explanation.length * 55) : 0;
@@ -194,7 +196,7 @@ export function AdminPanel({ quiz, initialGame, teamCodes }: { quiz: Question[];
     next: phase !== "countdown" && phase !== "finished",
     board: phase !== "countdown",
   };
-  const lastOfRound = !!q && (!nextQ || nextQ.round !== q.round);
+  const lastOfRound = !!q && !q.practice && (!nextQ || nextQ.round !== q.round);
   const primary: Record<Phase, string> = {
     idle: "show",
     question: "start",
@@ -334,7 +336,7 @@ export function AdminPanel({ quiz, initialGame, teamCodes }: { quiz: Question[];
           {nextQ && (
             <div className="card-dark p-5 text-sm">
               <p className="mb-1 text-xs uppercase tracking-widest text-cream/50">
-                Næste · R{nextQ.round} S{nextQ.index} {nextQ.round !== q?.round && `· ny runde: ${nextQ.roundTitle}`}
+                Næste · {roundTag(nextQ)} S{nextQ.index} {nextQ.round !== q?.round && `· ny runde: ${nextQ.roundTitle}`}
               </p>
               <p className="text-cream/90">
                 {nextQ.country && <Flag code={nextQ.country} className="mr-2 h-4 align-[-2px]" />}
@@ -355,7 +357,7 @@ export function AdminPanel({ quiz, initialGame, teamCodes }: { quiz: Question[];
               >
                 {quiz.map((x) => (
                   <option key={x.key} value={x.key}>
-                    R{x.round} S{x.index} – {x.text.slice(0, 50)}
+                    {roundTag(x)} S{x.index} – {x.text.slice(0, 50)}
                   </option>
                 ))}
               </select>
@@ -447,6 +449,9 @@ export function AdminPanel({ quiz, initialGame, teamCodes }: { quiz: Question[];
 }
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
+
+/** "R3" – or "Prøve" for practice questions */
+const roundTag = (x: Question) => (x.practice ? "Prøve" : `R${x.round}`);
 
 /** Automatic reveal timing (ms): per drawing shown one at a time · other steps · last step before the scoreboard. */
 const AUTO_MS = { drawing: 3500, step: 4500, last: 6000 };
@@ -719,7 +724,7 @@ function ScoreMatrix({
   totals: Map<string, number>;
   onSet: (teamId: string, key: string, p: number) => void;
 }) {
-  const cols = quiz.slice(0, Math.max(1, upto + 1));
+  const cols = quiz.slice(0, Math.max(1, upto + 1)).filter((x) => !x.practice);
   return (
     <details className="card-dark p-5">
       <summary className="cursor-pointer font-display text-2xl">Pointtabel · ret point bagefter</summary>

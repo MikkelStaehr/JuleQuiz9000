@@ -10,6 +10,7 @@ export function makeQuestion(answerType: AnswerTypeId, answer: unknown, over: Pa
     roundTitle: "Test",
     index: 1,
     roundSize: 1,
+    practice: false,
     text: "?",
     mediaType: "none",
     mediaUrl: null,

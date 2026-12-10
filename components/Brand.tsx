@@ -41,7 +41,15 @@ export function RoundLabel({
 }) {
   return (
     <div className={`tabular font-semibold uppercase tracking-[0.25em] text-gold ${className}`}>
-      Runde {round} / {totalRounds}
+      {round === 0 ? (
+        <>
+          Prøverunde <span className="normal-case tracking-normal text-gold/60">(tæller ikke)</span>
+        </>
+      ) : (
+        <>
+          Runde {round} / {totalRounds}
+        </>
+      )}
       {index !== undefined && roundSize !== undefined && (
         <>
           <span className="mx-[0.6em] text-gold/50">·</span>

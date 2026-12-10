@@ -2,6 +2,109 @@
   "rounds": [
     {
       "number": 1,
+      "title": "Prøv at tegne",
+      "practice": true,
+      "answerType": "draw",
+      "scoring": "manual",
+      "manualPoints": [
+        0,
+        1
+      ],
+      "defaultTimerSeconds": 45,
+      "questions": [
+        {
+          "key": "p-tegn",
+          "text": "Tegn en snemand",
+          "mediaType": "none",
+          "mediaUrl": null,
+          "answer": "En snemand",
+          "showTextOnPlay": true
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Prøv kortet",
+      "practice": true,
+      "answerType": "geo",
+      "pointsByRank": [
+        3,
+        2,
+        1
+      ],
+      "defaultTimerSeconds": 45,
+      "questions": [
+        {
+          "key": "p-kort",
+          "text": "Sæt en nål ved Julemandens landsby i Rovaniemi",
+          "mediaType": "image",
+          "mediaUrl": "/media/streetview-placeholder.svg",
+          "showTextOnPlay": true,
+          "answer": {
+            "lat": 66.5436,
+            "lng": 25.8473,
+            "label": "Julemandens landsby, Rovaniemi"
+          },
+          "country": "FI"
+        }
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Prøv sandt eller falsk",
+      "practice": true,
+      "answerType": "true-false",
+      "labels": {
+        "true": "SANDT",
+        "false": "FALSK"
+      },
+      "wagerEnabled": false,
+      "defaultTimerSeconds": 15,
+      "questions": [
+        {
+          "key": "p-sandt",
+          "text": "Julemanden har ni rensdyr, når man tæller Rudolf med",
+          "mediaType": "none",
+          "mediaUrl": null,
+          "answer": true,
+          "showTextOnPlay": true
+        }
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Prøv svarmuligheder",
+      "practice": true,
+      "answerType": "choice",
+      "pointsCorrect": 1,
+      "defaultTimerSeconds": 20,
+      "questions": [
+        {
+          "key": "p-valg",
+          "text": "Hvilken farve har nissens hue?",
+          "mediaType": "none",
+          "mediaUrl": null,
+          "showTextOnPlay": true,
+          "options": [
+            {
+              "text": "Rød"
+            },
+            {
+              "text": "Grøn"
+            },
+            {
+              "text": "Blå"
+            },
+            {
+              "text": "Gul"
+            }
+          ],
+          "answer": 0
+        }
+      ]
+    },
+    {
+      "number": 5,
       "title": "Det burde jeg vide... – Juleedition",
       "answerType": "draw",
       "scoring": "manual",
@@ -22,7 +125,7 @@
       ]
     },
     {
-      "number": 2,
+      "number": 6,
       "title": "Hvor fanden er vi?",
       "answerType": "geo",
       "pointsByRank": [
@@ -51,7 +154,7 @@
       ]
     },
     {
-      "number": 3,
+      "number": 7,
       "title": "Jul rundt om i verden",
       "answerType": "choice",
       "pointsCorrect": 1,
@@ -86,7 +189,7 @@
       ]
     },
     {
-      "number": 4,
+      "number": 8,
       "title": "Fake News – Christmas Edition",
       "answerType": "true-false",
       "labels": {
@@ -108,7 +211,7 @@
       ]
     },
     {
-      "number": 5,
+      "number": 9,
       "title": "Hvad kom først? – Juleedition",
       "answerType": "choice",
       "pointsCorrect": 1,
@@ -133,7 +236,7 @@
       ]
     },
     {
-      "number": 6,
+      "number": 10,
       "title": "Hvad er der på julebordet?",
       "answerType": "draw",
       "scoring": "manual",
@@ -154,7 +257,7 @@
       ]
     },
     {
-      "number": 7,
+      "number": 11,
       "title": "Hvad siger julestatistikken?",
       "answerType": "draw",
       "scoring": "closest",

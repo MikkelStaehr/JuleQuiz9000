@@ -18,7 +18,7 @@ import { standings, useActiveGame, useGame, useRevealedAnswers } from "@/lib/use
 export function DisplayClient() {
   useClockSync();
   const { game, loaded } = useActiveGame();
-  const { state, teams, answers, scores, totals, scoreFor } = useGame(game?.id);
+  const { state, teams, answers, scores, allScores, totals, scoreFor } = useGame(game?.id);
   const [started, setStarted] = useState(false);
   const origin = useSyncExternalStore(
     () => () => {},
@@ -58,7 +58,7 @@ export function DisplayClient() {
 
   // ── revealed answer values (RPC, only after reveal) ──
   const revealing = state?.phase === "reveal";
-  const version = `${state?.updated_at}|${scores.map((s) => `${s.team_id}${s.question_key}${s.points}`).join(",")}`;
+  const version = `${state?.updated_at}|${allScores.map((s) => `${s.team_id}${s.question_key}${s.points}`).join(",")}`;
   const revealed = useRevealedAnswers(game?.id, revealing, state?.question_key ?? null, version);
 
   const joined = teams.filter((t) => t.name);
@@ -69,7 +69,7 @@ export function DisplayClient() {
   else
     switch (state.phase) {
       case "idle":
-        body = <RoundIntro state={state} teams={joined} origin={origin} showJoin={scores.length === 0 && state.current_round === 1} />;
+        body = <RoundIntro state={state} teams={joined} origin={origin} showJoin={scores.length === 0 && state.current_round <= 1} />;
         break;
       case "question":
         body = <QuestionView state={state} audioPlaying={audioPlaying} />;
@@ -256,36 +256,62 @@ function reviewSize(text: string, compact: boolean) {
 }
 
 function RoundIntro({ state, teams, origin, showJoin }: { state: GameState; teams: Team[]; origin: string; showJoin: boolean }) {
+  const intro = (
+    <div className="flex flex-col items-center gap-[3vh] text-center">
+      <Wordmark size="md" />
+      <div className={`hairline ${showJoin ? "w-[30vw]" : "w-[40vw]"}`} />
+      <RoundLabel round={state.current_round} totalRounds={state.total_rounds} className="text-[2vw]" />
+      <h1 className={`font-display font-semibold leading-none text-cream ${showJoin ? "text-[5.5vw]" : "text-[7.5vw]"}`}>{state.round_title}</h1>
+      {state.point_multiplier > 1 && <MultiplierBadge m={state.point_multiplier} />}
+      {state.current_round === 0 && (
+        <p className={`animate-pop whitespace-nowrap rounded-full border-2 border-gold/60 px-[2.4vw] py-[1vh] font-semibold text-gold ${showJoin ? "text-[1.7vw]" : "text-[2.2vw]"}`}>
+          Prøv det af – pointene tæller ikke
+        </p>
+      )}
+      <p className="text-[2.2vw] text-gold-soft/80">
+        {state.current_index === 1 ? "Første spørgsmål kommer om lidt" : `Spørgsmål ${state.current_index} / ${state.round_size} kommer om lidt`}
+      </p>
+      {showJoin && (
+        <div className="flex max-w-[50vw] flex-wrap justify-center gap-[1vw]">
+          {teams.map((t) => (
+            <span key={t.id} className="animate-pop rounded-full border border-gold/40 bg-pine-900/70 px-[1.6vw] py-[0.8vh] text-[1.8vw] font-semibold">
+              ✓ {t.name}
+            </span>
+          ))}
+          {teams.length === 0 && <span className="text-[1.6vw] text-cream/40">Ingen hold tilmeldt endnu</span>}
+        </div>
+      )}
+    </div>
+  );
   return (
     <Centered>
       <Snowfall seed={`snow-${state.current_round}`} />
       {state.current_index === 1 && <Sleigh delay={1.2} top={6} />}
-      <div className="flex flex-col items-center gap-[3vh] text-center">
-        <Wordmark size={showJoin ? "xl" : "md"} />
-        <div className="hairline w-[40vw]" />
-        <RoundLabel round={state.current_round} totalRounds={state.total_rounds} className="text-[2vw]" />
-        <h1 className="font-display text-[7.5vw] font-semibold leading-none text-cream">{state.round_title}</h1>
-        {state.point_multiplier > 1 && <MultiplierBadge m={state.point_multiplier} />}
-        <p className="text-[2.2vw] text-gold-soft/80">
-          {state.current_index === 1 ? "Første spørgsmål kommer om lidt" : `Spørgsmål ${state.current_index} / ${state.round_size} kommer om lidt`}
-        </p>
-        {showJoin && (
-          <div className="mt-[2vh] w-full max-w-[80vw] space-y-[2.4vh]">
-            <p className="text-[2vw] text-cream/80">
-              Gå til <span className="font-semibold text-gold">{origin}/play</span> og indtast jeres kode
-            </p>
-            <div className="flex flex-wrap justify-center gap-[1vw]">
-              {teams.map((t) => (
-                <span key={t.id} className="animate-pop rounded-full border border-gold/40 bg-pine-900/70 px-[1.6vw] py-[0.8vh] text-[1.8vw] font-semibold">
-                  ✓ {t.name}
-                </span>
-              ))}
-              {teams.length === 0 && <span className="text-[1.6vw] text-cream/40">Ingen hold tilmeldt endnu</span>}
-            </div>
-          </div>
-        )}
-      </div>
+      {showJoin ? (
+        <div className="flex items-center justify-center gap-[6vw]">
+          {intro}
+          <JoinQr origin={origin} />
+        </div>
+      ) : (
+        intro
+      )}
     </Centered>
+  );
+}
+
+/** Check-in: QR code to /play on a white card (the quiet zone a phone camera needs) + the address. */
+function JoinQr({ origin }: { origin: string }) {
+  return (
+    <div className="animate-pop relative z-10 flex shrink-0 flex-col items-center gap-[2vh]">
+      <p className="text-[2.4vw] font-semibold text-gold">Scan og tjek ind som hold</p>
+      <div className="rounded-[2vmin] bg-white p-[3vmin] shadow-[0_3vh_8vh_-2vh_rgba(0,0,0,0.7)] ring-[0.6vmin] ring-gold">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/media/join-qr.png" alt="QR-kode til holdenes login" className="h-[42vh] w-[42vh] [image-rendering:pixelated]" />
+      </div>
+      <p className="text-[1.6vw] text-cream/80">
+        …eller gå til <span className="font-semibold text-gold">{origin}/play</span> og indtast jeres kode
+      </p>
+    </div>
   );
 }
 
@@ -454,7 +480,7 @@ function facitStep(state: GameState) {
 
 /** Standings; after the last question of a round the round winner is celebrated first. */
 function ScoreboardView({ state, teams, scores, sound }: { state: GameState; teams: Team[]; scores: Score[]; sound: boolean }) {
-  const endOfRound = state.current_index >= state.round_size;
+  const endOfRound = state.current_round > 0 && state.current_index >= state.round_size;
   const roundPts = new Map<string, number>();
   for (const s of scores) if (s.round === state.current_round) roundPts.set(s.team_id, (roundPts.get(s.team_id) ?? 0) + s.points);
   const best = Math.max(0, ...roundPts.values());

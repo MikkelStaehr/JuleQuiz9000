@@ -148,14 +148,16 @@ export function useGame(gameId: string | null | undefined) {
   }, [gameId, loadAll, loadAnswers, loadScores, loadTeams]);
 
   // Never expose data from a previous game while switching.
+  // Practice-round points (round 0) are only used to show "+1 point" at the reveal – they never count.
+  const allScores = useMemo(() => scores.filter((s) => s.game_id === gameId), [scores, gameId]);
   const cur = useMemo(
     () => ({
       state: state && state.game_id === gameId ? state : null,
       teams: teams.filter((t) => t.game_id === gameId),
       answers: answers.filter((a) => a.game_id === gameId),
-      scores: scores.filter((s) => s.game_id === gameId),
+      scores: allScores.filter((s) => s.round !== 0),
     }),
-    [state, teams, answers, scores, gameId],
+    [state, teams, answers, allScores, gameId],
   );
 
   const totals = useMemo(() => {
@@ -165,11 +167,11 @@ export function useGame(gameId: string | null | undefined) {
   }, [cur.scores]);
 
   const scoreFor = useCallback(
-    (teamId: string, key: string) => cur.scores.find((s) => s.team_id === teamId && s.question_key === key),
-    [cur.scores],
+    (teamId: string, key: string) => allScores.find((s) => s.team_id === teamId && s.question_key === key),
+    [allScores],
   );
 
-  return { ...cur, totals, scoreFor, connected: connected && !!gameId, reload: loadAll };
+  return { ...cur, allScores, totals, scoreFor, connected: connected && !!gameId, reload: loadAll };
 }
 
 /** Answer values for the current question – only available once revealed (RPC revealed_answers). */
