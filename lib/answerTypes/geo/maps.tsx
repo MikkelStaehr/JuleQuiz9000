@@ -22,6 +22,7 @@ function pinIcon(color: string, opts: { id?: string; label?: string; sub?: strin
   const svg = opts.facit
     ? `<svg viewBox="0 0 36 48" width="${s}" height="${h}"><path d="M18 47C18 47 33 28 33 17A15 15 0 0 0 3 17C3 28 18 47 18 47Z" fill="#d9b97a" stroke="#04110b" stroke-width="2.5"/><path d="M18 8l2.6 5.6 6 .6-4.5 4 1.3 6-5.4-3.1-5.4 3.1 1.3-6-4.5-4 6-.6z" fill="#04110b"/></svg>`
     : `<svg viewBox="0 0 36 48" width="${s}" height="${h}"><path d="M18 47C18 47 33 28 33 17A15 15 0 0 0 3 17C3 28 18 47 18 47Z" fill="${color}" stroke="#04110b" stroke-width="2.5"/><circle cx="18" cy="17" r="6" fill="#04110b" opacity=".75"/></svg>`;
+  const pulse = opts.facit ? `<span class="geo-facit-pulse"></span><span class="geo-facit-pulse geo-facit-pulse--late"></span>` : "";
   const label = opts.label
     ? `<span class="geo-pin-label${opts.facit ? " geo-pin-label--facit" : ""}"${
         opts.id ? ` data-pin="${esc(opts.id)}"` : ""
@@ -31,7 +32,7 @@ function pinIcon(color: string, opts: { id?: string; label?: string; sub?: strin
     : "";
   return L.divIcon({
     className: "geo-pin",
-    html: `<div class="geo-pin-inner ${opts.anim ?? ""}">${svg}${label}</div>`,
+    html: `<div class="geo-pin-inner ${opts.anim ?? ""}">${pulse}${svg}${label}</div>`,
     iconSize: [s, h],
     iconAnchor: [s / 2, h],
   });
@@ -176,10 +177,27 @@ export interface ResultPin {
   distanceKm: number | null;
 }
 
-function FitTo({ points, fallback, big, fitKey }: { points: [number, number][]; fallback: MapView; big: boolean; fitKey: string }) {
+/** Zoom for the close-up on the facit – close enough to see the exact spot (a square, a building). */
+const FOCUS_ZOOM = 13;
+
+function FitTo({
+  points,
+  fallback,
+  big,
+  focus,
+  fitKey,
+}: {
+  points: [number, number][];
+  fallback: MapView;
+  big: boolean;
+  focus: [number, number] | null;
+  fitKey: string;
+}) {
   const map = useMap();
   useEffect(() => {
-    if (points.length === 0) {
+    if (focus) {
+      map.flyTo(focus, FOCUS_ZOOM, { duration: 2.2 });
+    } else if (points.length === 0) {
       map.flyTo([fallback.lat, fallback.lng], fallback.zoom, { duration: 1 });
     } else if (points.length === 1) {
       map.flyTo(points[0], Math.max(map.getZoom(), 8), { duration: 1.2 });
@@ -255,6 +273,7 @@ export function ResultMap({
   pins,
   facit,
   showLines,
+  focusFacit = false,
   big = true,
   interactive = false,
 }: {
@@ -262,13 +281,16 @@ export function ResultMap({
   pins: ResultPin[];
   facit: { lat: number; lng: number; label: string } | null;
   showLines: boolean;
+  /** Fly in close on the facit (the moment it is revealed) instead of fitting every pin. */
+  focusFacit?: boolean;
   big?: boolean;
   interactive?: boolean;
 }) {
   const pts: [number, number][] = pins.map((p) => [p.lat, p.lng]);
   if (facit) pts.push([facit.lat, facit.lng]);
-  const fitKey = `${pins.map((p) => `${p.id}:${p.lat.toFixed(4)},${p.lng.toFixed(4)}`).join("|")}|${facit ? "f" : ""}`;
+  const fitKey = `${pins.map((p) => `${p.id}:${p.lat.toFixed(4)},${p.lng.toFixed(4)}`).join("|")}|${facit ? "f" : ""}|${focusFacit && facit ? "focus" : "all"}`;
   const size = big ? 40 : 26;
+  const facitSize = big ? size + 16 : size + 8;
   return (
     <MapContainer
       center={[start.lat, start.lng]}
@@ -283,7 +305,7 @@ export function ResultMap({
     >
       <TileLayer url={TILE_URL} attribution={ATTRIBUTION} maxZoom={19} />
       <AutoResize />
-      <FitTo points={pts} fallback={start} big={big} fitKey={fitKey} />
+      <FitTo points={pts} fallback={start} big={big} focus={focusFacit && facit ? [facit.lat, facit.lng] : null} fitKey={fitKey} />
       {showLines &&
         facit &&
         pins.map((p) => (
@@ -308,8 +330,6 @@ export function ResultMap({
             anim: big ? `geo-pop geo-delay-${Math.min(i, 7)}` : "",
             size,
           })}
-          // once the lines are drawn the team labels go on top – the closest team must not hide behind the facit pin
-          zIndexOffset={showLines ? 2000 : 0}
           interactive={false}
         />
       ))}
@@ -317,15 +337,16 @@ export function ResultMap({
         <Marker
           position={[facit.lat, facit.lng]}
           // the big screen names the facit in a banner below the map – a label here would only cover the teams
-          icon={pinIcon("#d9b97a", { id: "facit", label: big ? undefined : facit.label, anim: big ? "geo-drop" : "", size: size + 8, facit: true })}
-          zIndexOffset={1000}
+          icon={pinIcon("#d9b97a", { id: "facit", label: big ? undefined : facit.label, anim: big ? "geo-drop" : "", size: facitSize, facit: true })}
+          // always on top – <Declutter> lifts team labels clear of it, so nothing hides the answer
+          zIndexOffset={3000}
           interactive={false}
         />
       )}
       <Declutter
         spots={[
           ...pins.map((p) => ({ id: p.id, lat: p.lat, lng: p.lng, size })),
-          ...(facit ? [{ id: "facit", lat: facit.lat, lng: facit.lng, size: size + 8 }] : []),
+          ...(facit ? [{ id: "facit", lat: facit.lat, lng: facit.lng, size: facitSize }] : []),
         ]}
       />
     </MapContainer>

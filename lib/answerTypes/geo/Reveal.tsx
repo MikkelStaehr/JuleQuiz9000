@@ -13,7 +13,8 @@ import { WORLD, type MapView } from "./view";
 const ResultMap = dynamic(() => import("./maps").then((m) => m.ResultMap), { ssr: false });
 
 /**
- * Stepwise: 1 team pins · 2 facit pin drops in with label · 3 lines to the facit with km (map fits all) · 4 ranking beside the map.
+ * Stepwise: 1 team pins · 2 facit pin drops in, map flies in close on the exact spot · 3 lines to the facit with km
+ * (map zooms out to fit all) · 4 ranking beside the map.
  */
 export default function GeoReveal({ q, reveal, step, teams, answers, scoreFor, totals }: RevealProps) {
   const facit = reveal.answer as GeoValue & { label: string };
@@ -48,6 +49,8 @@ export default function GeoReveal({ q, reveal, step, teams, answers, scoreFor, t
           pins={pins}
           facit={step >= 2 ? facit : null}
           showLines={step >= 3}
+          // the facit lands with a close-up of the exact spot; the lines step zooms out to every team
+          focusFacit={step === 2}
         />
         {step >= 2 && (
           <div className={`fun-drop-in absolute bottom-[2.5vh] left-1/2 z-[500] max-w-[94%] -translate-x-1/2 truncate whitespace-nowrap rounded-[1.4vmin] bg-gold px-[3vmin] py-[0.9vmin] font-black transition-[font-size] duration-500 ${step >= 4 ? "text-[min(2.2vw,4vh)]" : "text-[min(3vw,4.6vh)]"} text-ink shadow-[0_0_5vmin_rgba(217,185,122,0.55)]`}>

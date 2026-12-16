@@ -91,6 +91,7 @@ body {
   transform-origin: 50% 100%;
 }
 .geo-pin-inner svg {
+  position: relative; /* above the facit pulse */
   display: block;
   filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.45));
 }
@@ -121,6 +122,37 @@ body {
 }
 .geo-big .geo-pin-label--facit {
   font-size: 1.5vw;
+}
+/* the facit: gold rings pulsing out from the exact spot (the pin's tip) */
+.geo-facit-pulse {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 999px;
+  border: 3px solid var(--color-gold);
+  background: rgba(217, 185, 122, 0.25);
+  pointer-events: none;
+  animation: geo-pulse 2s ease-out infinite;
+}
+.geo-big .geo-facit-pulse {
+  width: 5vw;
+  height: 5vw;
+  margin: -2.5vw 0 0 -2.5vw;
+  border-width: 0.25vw;
+}
+.geo-facit-pulse--late {
+  animation-delay: 1s;
+}
+@keyframes geo-pulse {
+  from { transform: scale(0.15); opacity: 1; }
+  to { transform: scale(1.6); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .geo-facit-pulse { animation: none; transform: scale(0.8); opacity: 0.6; }
+  .geo-facit-pulse--late { display: none; }
 }
 /* leader line from a lifted label down to its pin */
 .geo-pin-label::after {
