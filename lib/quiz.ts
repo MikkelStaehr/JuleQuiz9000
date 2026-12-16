@@ -19,7 +19,7 @@ import {
  * question: { key, text, mediaType, mediaUrl, timerSeconds?, answer, showTextOnPlay?, revealMediaUrl?, source?, ...type-specific }
  * unit / parts may also be set per question (overrides the round).
  * question.headline: optional headline shown above the text (a text starting with "line + blank line" is split automatically).
- * round.practice: true → a practice round ("Prøverunde"): must come first, played as round 0, points never count.
+ * round.practice: true → a practice round ("Prøverunde"): anywhere (e.g. right before the round it rehearses), played as round 0, points never count.
  * round.reviewStyle ("google" | "tripadvisor") shows the questions as review cards; question.review { author, rating, date, title }.
  */
 const COMMON = new Set(["key", "text", "mediaType", "mediaUrl", "timerSeconds", "answer", "showTextOnPlay", "revealMediaUrl", "unit", "parts", "source", "explanation", "country", "review", "headline"]);
@@ -36,14 +36,10 @@ export function parseQuiz(input: unknown): Question[] {
   if (!root || !Array.isArray(root.rounds)) throw new Error("quiz.json: mangler rounds[]");
   const keys = new Set<string>();
   const out: Question[] = [];
-  // Practice rounds (round.practice) come first, are played as "round 0" and never count.
-  // Their questions are numbered together (Spørgsmål 1 / 4 …); real rounds are numbered 1, 2, 3 … after them.
+  // Practice rounds (round.practice) can sit anywhere – typically right before the round whose format they rehearse.
+  // They are played as "round 0" and never count; real rounds are numbered 1, 2, 3 … skipping them.
   const rounds = root.rounds as Record<string, unknown>[];
-  const practiceTotal = rounds
-    .filter((r) => r?.practice === true)
-    .reduce((n, r) => n + (Array.isArray(r.questions) ? r.questions.length : 0), 0);
   let realRound = 0;
-  let practiceSeen = 0;
 
   rounds.forEach((r: Record<string, unknown>, ri: number) => {
     const where = `quiz.json rounds[${ri}]`;
@@ -51,7 +47,6 @@ export function parseQuiz(input: unknown): Question[] {
     if (!Number.isInteger(r.number)) throw fail("number");
     if (typeof r.title !== "string") throw fail("title");
     const practice = r.practice === true;
-    if (practice && realRound > 0) throw fail("prøverunder skal ligge før de rigtige runder – flyt den op");
     if (!practice) realRound++;
     const roundNo = practice ? 0 : realRound;
     const type = r.answerType as AnswerTypeId;
@@ -105,8 +100,8 @@ export function parseQuiz(input: unknown): Question[] {
         key: q.key,
         round: roundNo,
         roundTitle: r.title as string,
-        index: practice ? ++practiceSeen : qi + 1,
-        roundSize: practice ? practiceTotal : qs.length,
+        index: qi + 1,
+        roundSize: qs.length,
         practice,
         text: q.text,
         mediaType,

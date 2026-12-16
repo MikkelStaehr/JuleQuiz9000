@@ -24,6 +24,27 @@
     },
     {
       "number": 2,
+      "title": "Det burde jeg vide... – Juleedition",
+      "answerType": "draw",
+      "scoring": "manual",
+      "manualPoints": [
+        0,
+        1
+      ],
+      "defaultTimerSeconds": 45,
+      "questions": [
+        {
+          "key": "q-dbjv01",
+          "text": "Hvad hedder julemandens rensdyr med den røde mule?",
+          "mediaType": "none",
+          "mediaUrl": null,
+          "answer": "Rudolf",
+          "showTextOnPlay": true
+        }
+      ]
+    },
+    {
+      "number": 3,
       "title": "Prøv kortet",
       "practice": true,
       "answerType": "geo",
@@ -50,29 +71,36 @@
       ]
     },
     {
-      "number": 3,
-      "title": "Prøv sandt eller falsk",
-      "practice": true,
-      "answerType": "true-false",
-      "labels": {
-        "true": "SANDT",
-        "false": "FALSK"
-      },
-      "wagerEnabled": false,
-      "defaultTimerSeconds": 15,
+      "number": 4,
+      "title": "Hvor fanden er vi?",
+      "answerType": "geo",
+      "pointsByRank": [
+        3,
+        2,
+        1
+      ],
+      "defaultTimerSeconds": 60,
       "questions": [
         {
-          "key": "p-sandt",
-          "text": "Julemanden har ni rensdyr, når man tæller Rudolf med",
-          "mediaType": "none",
-          "mediaUrl": null,
-          "answer": true,
-          "showTextOnPlay": true
+          "key": "r2q1",
+          "text": "Hvor er dette billede taget?",
+          "mediaType": "image",
+          "mediaUrl": "/media/streetview-placeholder.svg",
+          "answer": {
+            "lat": 55.3277,
+            "lng": 8.76,
+            "label": "Ribe, Danmark"
+          },
+          "mapStart": {
+            "lat": 56.1,
+            "lng": 10.4,
+            "zoom": 6
+          }
         }
       ]
     },
     {
-      "number": 4,
+      "number": 5,
       "title": "Prøv svarmuligheder",
       "practice": true,
       "answerType": "choice",
@@ -104,57 +132,7 @@
       ]
     },
     {
-      "number": 5,
-      "title": "Det burde jeg vide... – Juleedition",
-      "answerType": "draw",
-      "scoring": "manual",
-      "manualPoints": [
-        0,
-        1
-      ],
-      "defaultTimerSeconds": 45,
-      "questions": [
-        {
-          "key": "q-dbjv01",
-          "text": "Hvad hedder julemandens rensdyr med den røde mule?",
-          "mediaType": "none",
-          "mediaUrl": null,
-          "answer": "Rudolf",
-          "showTextOnPlay": true
-        }
-      ]
-    },
-    {
       "number": 6,
-      "title": "Hvor fanden er vi?",
-      "answerType": "geo",
-      "pointsByRank": [
-        3,
-        2,
-        1
-      ],
-      "defaultTimerSeconds": 60,
-      "questions": [
-        {
-          "key": "r2q1",
-          "text": "Hvor er dette billede taget?",
-          "mediaType": "image",
-          "mediaUrl": "/media/streetview-placeholder.svg",
-          "answer": {
-            "lat": 55.3277,
-            "lng": 8.76,
-            "label": "Ribe, Danmark"
-          },
-          "mapStart": {
-            "lat": 56.1,
-            "lng": 10.4,
-            "zoom": 6
-          }
-        }
-      ]
-    },
-    {
-      "number": 7,
       "title": "Jul rundt om i verden",
       "answerType": "choice",
       "pointsCorrect": 1,
@@ -185,6 +163,28 @@
           ],
           "answer": 0,
           "explanation": "En reklamekampagne i 1974 (“Kentucky for Christmas”) gjorde KFC til en fast juletradition i Japan – mange bestiller deres julespand uger i forvejen."
+        }
+      ]
+    },
+    {
+      "number": 7,
+      "title": "Prøv sandt eller falsk",
+      "practice": true,
+      "answerType": "true-false",
+      "labels": {
+        "true": "SANDT",
+        "false": "FALSK"
+      },
+      "wagerEnabled": false,
+      "defaultTimerSeconds": 15,
+      "questions": [
+        {
+          "key": "p-sandt",
+          "text": "Julemanden har ni rensdyr, når man tæller Rudolf med",
+          "mediaType": "none",
+          "mediaUrl": null,
+          "answer": true,
+          "showTextOnPlay": true
         }
       ]
     },

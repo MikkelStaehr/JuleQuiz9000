@@ -98,7 +98,9 @@ body {
   position: absolute;
   left: 50%;
   bottom: 100%;
-  transform: translate(-50%, -4px);
+  /* --lift: set by <Declutter> when the label would cover another team's label or pin */
+  transform: translate(-50%, calc(-4px - var(--lift, 0px)));
+  transition: transform 350ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
   white-space: nowrap;
   padding: 3px 10px;
   border-radius: 999px;
@@ -120,20 +122,25 @@ body {
 .geo-big .geo-pin-label--facit {
   font-size: 1.5vw;
 }
-.geo-km {
-  display: inline-block;
-  transform: translate(-50%, -50%);
-  white-space: nowrap;
-  padding: 2px 8px;
-  border-radius: 6px;
+/* leader line from a lifted label down to its pin */
+.geo-pin-label::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 2px;
+  height: calc(var(--lift, 0px) + 4px);
+  transform: translateX(-50%);
   background: var(--c);
-  color: #04110b;
-  font-weight: 800;
-  font-size: 12px;
-  animation: fade-in 500ms ease both;
+  opacity: 0.85;
 }
-.geo-big .geo-km {
-  font-size: 1.1vw;
+.geo-pin-sub {
+  display: block;
+  text-align: center;
+  color: var(--color-cream);
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+  animation: fade-in 500ms ease both;
 }
 .geo-line {
   animation: fade-in 600ms ease both;

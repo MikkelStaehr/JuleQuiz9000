@@ -50,7 +50,7 @@ export default function GeoReveal({ q, reveal, step, teams, answers, scoreFor, t
           showLines={step >= 3}
         />
         {step >= 2 && (
-          <div className="fun-drop-in absolute bottom-[3vh] left-1/2 z-[500] -translate-x-1/2 whitespace-nowrap rounded-[1.6vmin] bg-gold px-[4vmin] py-[1.2vmin] text-[min(4.5vw,6.5vh)] font-black text-ink shadow-[0_0_6vmin_rgba(217,185,122,0.6)]">
+          <div className={`fun-drop-in absolute bottom-[2.5vh] left-1/2 z-[500] max-w-[94%] -translate-x-1/2 truncate whitespace-nowrap rounded-[1.4vmin] bg-gold px-[3vmin] py-[0.9vmin] font-black transition-[font-size] duration-500 ${step >= 4 ? "text-[min(2.2vw,4vh)]" : "text-[min(3vw,4.6vh)]"} text-ink shadow-[0_0_5vmin_rgba(217,185,122,0.55)]`}>
             📍 {facit.label}
           </div>
         )}

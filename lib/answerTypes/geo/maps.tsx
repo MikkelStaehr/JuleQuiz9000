@@ -14,29 +14,26 @@ const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright" ta
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-function pinIcon(color: string, opts: { label?: string; anim?: string; size?: number; facit?: boolean } = {}) {
+const pinHeight = (size: number) => Math.round(size * 1.35);
+
+function pinIcon(color: string, opts: { id?: string; label?: string; sub?: string; anim?: string; size?: number; facit?: boolean } = {}) {
   const s = opts.size ?? 36;
-  const h = Math.round(s * 1.35);
+  const h = pinHeight(s);
   const svg = opts.facit
     ? `<svg viewBox="0 0 36 48" width="${s}" height="${h}"><path d="M18 47C18 47 33 28 33 17A15 15 0 0 0 3 17C3 28 18 47 18 47Z" fill="#d9b97a" stroke="#04110b" stroke-width="2.5"/><path d="M18 8l2.6 5.6 6 .6-4.5 4 1.3 6-5.4-3.1-5.4 3.1 1.3-6-4.5-4 6-.6z" fill="#04110b"/></svg>`
     : `<svg viewBox="0 0 36 48" width="${s}" height="${h}"><path d="M18 47C18 47 33 28 33 17A15 15 0 0 0 3 17C3 28 18 47 18 47Z" fill="${color}" stroke="#04110b" stroke-width="2.5"/><circle cx="18" cy="17" r="6" fill="#04110b" opacity=".75"/></svg>`;
   const label = opts.label
-    ? `<span class="geo-pin-label${opts.facit ? " geo-pin-label--facit" : ""}" style="--c:${color}">${esc(opts.label)}</span>`
+    ? `<span class="geo-pin-label${opts.facit ? " geo-pin-label--facit" : ""}"${
+        opts.id ? ` data-pin="${esc(opts.id)}"` : ""
+      } style="--c:${color}">${esc(opts.label)}${
+        opts.sub ? `<span class="geo-pin-sub">${esc(opts.sub)}</span>` : ""
+      }</span>`
     : "";
   return L.divIcon({
     className: "geo-pin",
     html: `<div class="geo-pin-inner ${opts.anim ?? ""}">${svg}${label}</div>`,
     iconSize: [s, h],
     iconAnchor: [s / 2, h],
-  });
-}
-
-function chipIcon(text: string, color: string) {
-  return L.divIcon({
-    className: "geo-pin",
-    html: `<span class="geo-km" style="--c:${color}">${esc(text)}</span>`,
-    iconSize: [0, 0],
-    iconAnchor: [0, 0],
   });
 }
 
@@ -179,18 +176,77 @@ export interface ResultPin {
   distanceKm: number | null;
 }
 
-function FitTo({ points, fallback, padding, fitKey }: { points: [number, number][]; fallback: MapView; padding: number; fitKey: string }) {
+function FitTo({ points, fallback, big, fitKey }: { points: [number, number][]; fallback: MapView; big: boolean; fitKey: string }) {
   const map = useMap();
   useEffect(() => {
     if (points.length === 0) {
       map.flyTo([fallback.lat, fallback.lng], fallback.zoom, { duration: 1 });
     } else if (points.length === 1) {
       map.flyTo(points[0], Math.max(map.getZoom(), 8), { duration: 1.2 });
+    } else if (big) {
+      // room for the name labels above the pins, for wide labels at the sides and for the facit banner at the bottom
+      const { x: w, y: h } = map.getSize();
+      map.flyToBounds(L.latLngBounds(points), {
+        paddingTopLeft: [w * 0.12, h * 0.16],
+        paddingBottomRight: [w * 0.12, h * 0.2],
+        maxZoom: 13,
+        duration: 1.3,
+      });
     } else {
-      map.flyToBounds(L.latLngBounds(points), { padding: [padding, padding], maxZoom: 13, duration: 1.3 });
+      map.flyToBounds(L.latLngBounds(points), { padding: [30, 30], maxZoom: 13, duration: 1.3 });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitKey]);
+  return null;
+}
+
+interface LabelSpot {
+  id: string;
+  lat: number;
+  lng: number;
+  size: number;
+}
+
+/**
+ * Teams that pin close to each other get overlapping name labels. After every zoom/move (and render) this lifts
+ * labels that would collide – lowest pins keep their place, the others are stacked above with a thin leader line
+ * (CSS var --lift on the label). Measured from the DOM, so it works for any label length and font size.
+ */
+function Declutter({ spots }: { spots: LabelSpot[] }) {
+  const map = useMap();
+  const run = () => {
+    const root = map.getContainer();
+    const gap = 4;
+    const items = spots
+      .map((s) => {
+        const el = root.querySelector<HTMLElement>(`.geo-pin-label[data-pin="${CSS.escape(s.id)}"]`);
+        const pt = map.latLngToContainerPoint([s.lat, s.lng]);
+        return { s, el, pt, ph: pinHeight(s.size) };
+      })
+      .sort((a, b) => b.pt.y - a.pt.y);
+    // the pins themselves are obstacles too – a label must not cover another team's pin
+    const taken = items.map(({ s, pt, ph }) => ({ l: pt.x - s.size / 2, r: pt.x + s.size / 2, t: pt.y - ph, b: pt.y }));
+    for (const { el, pt, ph } of items) {
+      if (!el) continue;
+      const w = el.offsetWidth;
+      const h = el.offsetHeight;
+      const base = pt.y - ph - gap; // bottom of the label when not lifted
+      let lift = 0;
+      for (let tries = 0; tries < 12; tries++) {
+        const box = { l: pt.x - w / 2, r: pt.x + w / 2, t: base - lift - h, b: base - lift };
+        const hit = taken.find((o) => box.l < o.r + gap && box.r > o.l - gap && box.t < o.b + gap && box.b > o.t - gap);
+        if (!hit) {
+          taken.push(box);
+          break;
+        }
+        lift = base - (hit.t - gap);
+      }
+      el.style.setProperty("--lift", `${Math.max(0, Math.round(lift))}px`);
+    }
+  };
+  useMapEvents({ zoomend: run, moveend: run, resize: run });
+  // icons are rebuilt on every render (which resets --lift) → run after each one
+  useEffect(run);
   return null;
 }
 
@@ -227,7 +283,7 @@ export function ResultMap({
     >
       <TileLayer url={TILE_URL} attribution={ATTRIBUTION} maxZoom={19} />
       <AutoResize />
-      <FitTo points={pts} fallback={start} padding={big ? 90 : 30} fitKey={fitKey} />
+      <FitTo points={pts} fallback={start} big={big} fitKey={fitKey} />
       {showLines &&
         facit &&
         pins.map((p) => (
@@ -240,34 +296,38 @@ export function ResultMap({
             pathOptions={{ color: p.color, weight: big ? 4 : 2.5, dashArray: "10 8", opacity: 0.9, className: "geo-line" }}
           />
         ))}
-      {showLines &&
-        facit &&
-        pins.map((p) =>
-          p.distanceKm === null ? null : (
-            <Marker
-              key={`d-${p.id}`}
-              position={[(p.lat + facit.lat) / 2, (p.lng + facit.lng) / 2]}
-              icon={chipIcon(formatKm(p.distanceKm), p.color)}
-              interactive={false}
-            />
-          ),
-        )}
+      {/* the distance sits in the team's own label (a chip on the line lands on top of the pins when a team is close) */}
       {pins.map((p, i) => (
         <Marker
           key={p.id}
           position={[p.lat, p.lng]}
-          icon={pinIcon(p.color, { label: p.name, anim: big ? `geo-pop geo-delay-${Math.min(i, 7)}` : "", size })}
+          icon={pinIcon(p.color, {
+            id: p.id,
+            label: p.name,
+            sub: showLines && facit && p.distanceKm !== null ? formatKm(p.distanceKm) : undefined,
+            anim: big ? `geo-pop geo-delay-${Math.min(i, 7)}` : "",
+            size,
+          })}
+          // once the lines are drawn the team labels go on top – the closest team must not hide behind the facit pin
+          zIndexOffset={showLines ? 2000 : 0}
           interactive={false}
         />
       ))}
       {facit && (
         <Marker
           position={[facit.lat, facit.lng]}
-          icon={pinIcon("#d9b97a", { label: facit.label, anim: big ? "geo-drop" : "", size: size + 8, facit: true })}
+          // the big screen names the facit in a banner below the map – a label here would only cover the teams
+          icon={pinIcon("#d9b97a", { id: "facit", label: big ? undefined : facit.label, anim: big ? "geo-drop" : "", size: size + 8, facit: true })}
           zIndexOffset={1000}
           interactive={false}
         />
       )}
+      <Declutter
+        spots={[
+          ...pins.map((p) => ({ id: p.id, lat: p.lat, lng: p.lng, size })),
+          ...(facit ? [{ id: "facit", lat: facit.lat, lng: facit.lng, size: size + 8 }] : []),
+        ]}
+      />
     </MapContainer>
   );
 }

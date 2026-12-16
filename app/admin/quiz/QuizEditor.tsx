@@ -45,7 +45,7 @@ interface RawRound {
   labels?: { true: string; false: string };
   wagerEnabled?: boolean;
   pointMultiplier?: number;
-  /** Practice round: comes first, points never count */
+  /** Practice round: usually right before the round it rehearses, points never count */
   practice?: boolean;
   defaultTimerSeconds?: number;
   pointsByRank?: number[];
@@ -267,12 +267,19 @@ export function QuizEditor({ initial }: { initial: unknown }) {
           <button
             className="btn btn-ghost w-full text-xs"
             onClick={() => {
-              const at = rounds.findIndex((r) => !r.practice) === -1 ? rounds.length : rounds.findIndex((r) => !r.practice);
-              update((rs) => [...rs.slice(0, at), { ...newRound(at + 1), title: "Prøverunde", practice: true }, ...rs.slice(at)]);
+              // right before the selected round, with the same answer type – a practice for exactly that round
+              const at = Math.min(Math.max(sel, 0), rounds.length);
+              const target = rounds[at];
+              const fresh = newRound(at + 1);
+              const type = target?.answerType ?? fresh.answerType;
+              const practice: RawRound = target
+                ? { ...fresh, title: `Prøv: ${target.title}`, answerType: type, labels: target.labels ?? fresh.labels, scoring: target.scoring, unit: target.unit, parts: target.parts, practice: true }
+                : { ...fresh, title: "Prøverunde", practice: true };
+              update((rs) => [...rs.slice(0, at), practice, ...rs.slice(at)]);
               setSel(at);
             }}
           >
-            + Tilføj prøverunde
+            + Tilføj prøverunde før valgte runde
           </button>
         </aside>
 
@@ -383,7 +390,7 @@ function RoundSettings({
       </div>
       {round.practice && (
         <p className="rounded-xl bg-gold/10 px-4 py-2 text-sm text-gold-soft">
-          Prøverunder spilles før runde 1, så holdene kan prøve knapperne af. De skal ligge øverst i listen. Holdene ser facit og point, men pointene tæller ikke i stillingen.
+          En prøverunde lader holdene prøve formatet af – læg den lige før den runde, den øver (flyt med ▲▼). Holdene ser facit og point, men pointene tæller ikke i stillingen.
         </p>
       )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
