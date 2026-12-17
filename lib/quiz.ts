@@ -1,5 +1,6 @@
 import "server-only";
 import { readQuizContent } from "./quizStore";
+import { isCountryCode } from "./countries";
 import { DEFAULT_LABELS, META } from "./answerTypes/meta";
 import { resolveReview } from "./review";
 import {
@@ -85,8 +86,8 @@ export function parseQuiz(input: unknown): Question[] {
           throw qfail(`“${q[f]}” er ikke en adresse til et medie (https://… eller /media/…). Kilder skrives i feltet “Kilde”.`);
       const timer = (q.timerSeconds as number | undefined) ?? defTimer;
       if (!Number.isInteger(timer) || timer < 5) throw qfail("timerSeconds");
-      if (q.country !== undefined && q.country !== null && !(typeof q.country === "string" && /^[A-Z]{2}$/.test(q.country)))
-        throw qfail("country skal være en landekode, fx DK eller SG");
+      if (q.country !== undefined && q.country !== null && !isCountryCode(q.country))
+        throw qfail("country skal være en landekode, fx DK, SG eller GB-SCT (Skotland)");
       const parts = q.parts ?? r.parts ?? [];
       if (!isStrList(parts)) throw qfail("parts skal være en liste af tekster");
       let review;
@@ -113,7 +114,7 @@ export function parseQuiz(input: unknown): Question[] {
         revealMediaUrl: (q.revealMediaUrl as string | null | undefined) ?? null,
         source: typeof q.source === "string" && q.source.trim() ? q.source.trim().slice(0, 200) : null,
         explanation: typeof q.explanation === "string" && q.explanation.trim() ? q.explanation.trim().slice(0, 800) : null,
-        country: typeof q.country === "string" && /^[A-Z]{2}$/.test(q.country) ? q.country : null,
+        country: isCountryCode(q.country) ? q.country : null,
         review,
         headline: typeof q.headline === "string" && q.headline.trim() ? q.headline.trim().slice(0, 200) : null,
         extra: Object.fromEntries(Object.entries(q).filter(([k]) => !COMMON.has(k))),

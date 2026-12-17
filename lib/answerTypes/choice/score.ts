@@ -1,11 +1,9 @@
-import { countryName } from "../../countries.ts";
+import { countryName, isCountryCode as isCode } from "../../countries.ts";
 import type { ChoiceOption, Question, ScoreAnswer, ScoreResult } from "../types.ts";
 
 export const LETTERS = ["A", "B", "C", "D"];
 export const MIN_OPTIONS = 2;
 export const MAX_OPTIONS = 4;
-
-const isCode = (c: unknown): c is string => typeof c === "string" && /^[A-Z]{2}$/.test(c);
 
 /** The options from quiz.json / a payload, cleaned (bad entries become empty options). */
 export function choiceOptions(v: unknown): ChoiceOption[] {

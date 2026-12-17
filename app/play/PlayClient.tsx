@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Wordmark } from "@/components/Brand";
 import { CountryBanner } from "@/components/Flag";
+import { isCountryCode } from "@/lib/countries";
 import { Confetti } from "@/components/Fun";
 import { ReviewCard } from "@/components/ReviewCard";
 import type { DrawingCanvasHandle } from "@/components/DrawingCanvas";
@@ -466,7 +467,7 @@ function AnswerArea({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      {typeof q.payload.country === "string" && /^[A-Z]{2}$/.test(q.payload.country) && (
+      {isCountryCode(q.payload.country) && (
         <div className="shrink-0">
           <CountryBanner code={q.payload.country} size="sm" />
         </div>

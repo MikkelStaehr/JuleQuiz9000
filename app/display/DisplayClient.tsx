@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { RoundLabel, Star, Wordmark } from "@/components/Brand";
 import { CountryBanner } from "@/components/Flag";
+import { isCountryCode } from "@/lib/countries";
 import { Confetti, RoundWinner, Sleigh, Snowfall, Stamp, type RoundWinnerTeam } from "@/components/Fun";
 import { ReviewCard } from "@/components/ReviewCard";
 import { Scoreboard } from "@/components/Scoreboard";
@@ -471,7 +472,7 @@ function CountdownView({
   );
 }
 
-const countryOf = (p: Record<string, unknown>) => (typeof p.country === "string" && /^[A-Z]{2}$/.test(p.country) ? p.country : null);
+const countryOf = (p: Record<string, unknown>) => (isCountryCode(p.country) ? p.country : null);
 
 /** Reveal step on which the facit appears. */
 function facitStep(state: GameState) {
