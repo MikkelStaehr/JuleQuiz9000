@@ -508,10 +508,11 @@ function CountdownView({
           <QuestionText text={q.text} headline={q.payload.headline} compact />
         </div>
       )}
-      <div className={`flex min-h-0 flex-1 items-center justify-center ${review ? "gap-[4vw] px-[4vw] pt-[2vh]" : "gap-[6vw]"}`}>
+      {/* a size container: the timer takes the room that is left, so a long question (e.g. Fake News) never runs under it */}
+      <div className={`flex min-h-0 flex-1 items-center justify-center py-[1vh] [container-type:size] ${review ? "gap-[4vw] px-[4vw] pt-[2vh]" : "gap-[6vw]"}`}>
         {review && <ReviewCard review={review} text={q.text} fontSize={reviewSize(q.text, true)} className="max-w-[56vw]" />}
         {hasMedia && <Media state={state} audioPlaying={audioPlaying} compact />}
-        <TimerRing endsAt={state.timer_ends_at} totalSeconds={state.timer_seconds} size={hasMedia ? "40vmin" : "46vmin"} sound={sound} label="sekunder" />
+        <TimerRing endsAt={state.timer_ends_at} totalSeconds={state.timer_seconds} size={`max(14vmin, min(${hasMedia ? 40 : 46}vmin, 100cqh))`} sound={sound} label="sekunder" />
       </div>
       {Extra && <Extra q={q} compact />}
       <div className="h-[2vh]" />
