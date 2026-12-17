@@ -1,6 +1,6 @@
 import type { AnswerTypeId, MediaType, PublicQuestion } from "./answerTypes/types";
 
-export type Phase = "idle" | "question" | "countdown" | "locked" | "reveal" | "scoreboard" | "finished";
+export type Phase = "lobby" | "idle" | "question" | "countdown" | "locked" | "reveal" | "scoreboard" | "finished";
 export type MediaCommand = "play" | "pause" | "stop";
 export type ScoreSource = "auto" | "approved" | "manual";
 

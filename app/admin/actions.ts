@@ -212,8 +212,22 @@ export async function createGame(teamCount: number, demo: boolean): Promise<Resu
         })),
       ),
     );
-    must(await sb.from("game_state").insert({ game_id: game.id, phase: "idle", ...CLEARED, ...questionFields(quiz.questions[0], quiz) }));
+    // a new game waits in the lobby (check-in screen with the QR code) until the quizmaster starts it
+    const initial = { game_id: game.id, ...CLEARED, ...questionFields(quiz.questions[0], quiz) };
+    const lobby = await sb.from("game_state").insert({ ...initial, phase: "lobby" });
+    // the database doesn't know "lobby" yet (supabase/upgrade-now.sql not run) → the old start, on the first question
+    if (lobby.error) must(await sb.from("game_state").insert({ ...initial, phase: "idle" }));
     revalidatePath("/admin");
+  });
+}
+
+/** Leave the lobby: to the first question – or the first real round when the game is played without practice rounds. */
+export async function startQuiz(gameId: string, skipPractice: boolean): Promise<Result> {
+  return run(async () => {
+    const quiz = await getQuiz();
+    const first = followingQuestion(quiz, null, skipPractice);
+    if (!first) throw new Error("Quizzen har ingen spørgsmål");
+    await patchState(gameId, { ...CLEARED, ...questionFields(first, quiz), phase: "idle" });
   });
 }
 
@@ -280,46 +294,58 @@ export async function showQuestion(gameId: string): Promise<Result> {
   });
 }
 
+async function doStartTimer(gameId: string, q: Question, phase: string) {
+  if (phase === "idle") await patchState(gameId, { ...CLEARED, ...shownFields(q), phase: "question" });
+  must(await getAdminSupabase().rpc("start_timer", { p_game: gameId, p_seconds: q.timerSeconds }));
+}
+
 export async function startTimer(gameId: string): Promise<Result> {
   return run(async () => {
     const { q, phase } = await current(gameId);
-    if (phase === "idle") await patchState(gameId, { ...CLEARED, ...shownFields(q), phase: "question" });
-    must(await getAdminSupabase().rpc("start_timer", { p_game: gameId, p_seconds: q.timerSeconds }));
+    await doStartTimer(gameId, q, phase);
   });
+}
+
+async function doLock(gameId: string, q: Question) {
+  must(await getAdminSupabase().rpc("lock_now", { p_game: gameId }));
+  await storeScores(gameId, q, "auto");
 }
 
 /** Lock (manually or when the timer hits 0) → points are computed automatically. */
 export async function lockNow(gameId: string): Promise<Result> {
   return run(async () => {
     const { q } = await current(gameId);
-    must(await getAdminSupabase().rpc("lock_now", { p_game: gameId }));
-    await storeScores(gameId, q, "auto");
+    await doLock(gameId, q);
   });
 }
 
 export async function reveal(gameId: string): Promise<Result> {
   return run(async () => {
     const { q, phase } = await current(gameId);
-    if (phase === "countdown" || phase === "question") must(await getAdminSupabase().rpc("lock_now", { p_game: gameId }));
-    const revealMedia = q.revealMediaUrl && mediaKind(q.revealMediaUrl) !== "image" ? q.revealMediaUrl : null;
-    await patchState(gameId, {
-      ...shownFields(q),
-      ...(revealMedia ? { media_url: revealMedia, media_type: mediaKind(revealMedia) } : {}),
-      phase: "reveal",
-      reveal_step: 1,
-      answer_text: META[q.answerType].answerText(q),
-      reveal_payload: {
-        ...META[q.answerType].revealPayload(q),
-        source: q.source,
-        explanation: q.explanation,
-        ...(q.answerType === "draw" ? { drawCount: await countDrawings(gameId, q.key) } : {}),
-      },
-      media_command: "stop",
-      media_seek: null,
-    });
-    // late answers (grace period) are included; approved/manual points are kept
-    await storeScores(gameId, q, "auto");
+    await doReveal(gameId, q, phase);
   });
+}
+
+async function doReveal(gameId: string, q: Question, phase: string) {
+  if (phase === "countdown" || phase === "question") must(await getAdminSupabase().rpc("lock_now", { p_game: gameId }));
+  const revealMedia = q.revealMediaUrl && mediaKind(q.revealMediaUrl) !== "image" ? q.revealMediaUrl : null;
+  await patchState(gameId, {
+    ...shownFields(q),
+    ...(revealMedia ? { media_url: revealMedia, media_type: mediaKind(revealMedia) } : {}),
+    phase: "reveal",
+    reveal_step: 1,
+    answer_text: META[q.answerType].answerText(q),
+    reveal_payload: {
+      ...META[q.answerType].revealPayload(q),
+      source: q.source,
+      explanation: q.explanation,
+      ...(q.answerType === "draw" ? { drawCount: await countDrawings(gameId, q.key) } : {}),
+    },
+    media_command: "stop",
+    media_seek: null,
+  });
+  // late answers (grace period) are included; approved/manual points are kept
+  await storeScores(gameId, q, "auto");
 }
 
 async function countDrawings(gameId: string, key: string) {
@@ -360,12 +386,61 @@ export async function showScoreboard(gameId: string, afterRevealOf?: string): Pr
   });
 }
 
-export async function next(gameId: string): Promise<Result> {
+/** The question after `q` – skipping practice rounds when the game is played without them. */
+function followingQuestion(quiz: Quiz, q: Question | null, skipPractice: boolean) {
+  let n = q ? nextQuestion(quiz, q.key) : quiz.questions[0];
+  while (n && skipPractice && n.practice) n = nextQuestion(quiz, n.key);
+  return n;
+}
+
+async function doNext(gameId: string, quiz: Quiz, q: Question | null, skipPractice: boolean) {
+  const n = followingQuestion(quiz, q, skipPractice);
+  if (!n) return patchState(gameId, { ...CLEARED, phase: "finished" });
+  await patchState(gameId, { ...CLEARED, ...questionFields(n, quiz), phase: "idle" });
+}
+
+export async function next(gameId: string, skipPractice = false): Promise<Result> {
   return run(async () => {
     const { q, quiz } = await current(gameId).catch(async () => ({ q: null, quiz: await getQuiz() }));
-    const n = q ? nextQuestion(quiz, q.key) : quiz.questions[0];
-    if (!n) return patchState(gameId, { ...CLEARED, phase: "finished" });
-    await patchState(gameId, { ...CLEARED, ...questionFields(n, quiz), phase: "idle" });
+    await doNext(gameId, quiz, q, skipPractice);
+  });
+}
+
+/**
+ * "Fortsæt": the one next thing to do from where the game is – used by the big button and by the autopilot.
+ * `expect` is what the caller saw; if the game has moved on since (another tab, a double click), nothing happens.
+ *   idle/question → start timer · countdown → lock · locked → reveal · reveal → next step, after the last step
+ *   the standings (practice: straight to the next question) · scoreboard → next question.
+ */
+export async function advance(gameId: string, expect: { key: string; phase: string; step: number }, skipPractice = false): Promise<Result> {
+  return run(async () => {
+    const { q, quiz, phase, step, revealPayload } = await current(gameId);
+    if (q.key !== expect.key || phase !== expect.phase || step !== expect.step) return;
+    switch (phase) {
+      case "idle":
+      case "question":
+        return doStartTimer(gameId, q, phase);
+      case "countdown":
+        return doLock(gameId, q);
+      case "locked":
+        return doReveal(gameId, q, phase);
+      case "reveal": {
+        if (step < META[q.answerType].revealSteps(revealPayload)) {
+          must(
+            await getAdminSupabase()
+              .from("game_state")
+              .update({ reveal_step: step + 1, updated_at: new Date().toISOString() })
+              .eq("game_id", gameId)
+              .eq("reveal_step", step),
+          );
+          return;
+        }
+        if (q.practice) return doNext(gameId, quiz, q, skipPractice);
+        return patchState(gameId, { phase: "scoreboard", media_command: "stop" });
+      }
+      case "scoreboard":
+        return doNext(gameId, quiz, q, skipPractice);
+    }
   });
 }
 

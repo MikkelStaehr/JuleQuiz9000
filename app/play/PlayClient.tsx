@@ -244,6 +244,12 @@ function TeamScreen({ session, onLeave }: { session: Session; onLeave: () => voi
           <p className="mt-4 text-cream/50">Kig op på storskærmen</p>
           {myScore && myScore.points > 0 && <Confetti seed={`me-${state.question_key}`} count={70} colors={[color, "#d9b97a", "#f8f4ea"]} />}
         </Center>
+      ) : state.phase === "lobby" ? (
+        <Center>
+          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-gold">I er tjekket ind</p>
+          <p className="font-display text-4xl font-semibold">Velkommen, {session.name}!</p>
+          <p className="text-cream/60">Quizzen starter om lidt – kig op på storskærmen.</p>
+        </Center>
       ) : state.phase === "scoreboard" || state.phase === "finished" ? (
         <Center>
           <p className="text-xs font-semibold uppercase tracking-[0.3em] text-gold">{state.phase === "finished" ? "Slutstilling" : "Stilling"}</p>

@@ -16,6 +16,7 @@ import * as A from "./actions";
 import { demoAnswer } from "./demo";
 
 const PHASE_LABEL: Record<Phase, string> = {
+  lobby: "Venter på hold",
   idle: "Klar",
   question: "Spørgsmål vises",
   countdown: "Timer kører",
@@ -33,7 +34,7 @@ export function AdminPanel({ quiz, initialGame, teamCodes }: { quiz: Question[];
   const { game: liveGame, loaded } = useActiveGame();
   const game = loaded ? liveGame : initialGame;
   const gameId = game?.id ?? null;
-  const { state, teams, answers, scores, totals, scoreFor, connected } = useGame(gameId);
+  const { state, teams, answers, scores, allScores, totals, scoreFor, connected } = useGame(gameId);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -55,7 +56,6 @@ export function AdminPanel({ quiz, initialGame, teamCodes }: { quiz: Question[];
   const qKey = state?.question_key ?? "";
   const q = quiz.find((x) => x.key === qKey) ?? null;
   const qi = q ? quiz.indexOf(q) : -1;
-  const nextQ = qi >= 0 ? quiz[qi + 1] : null;
   const phase = state?.phase ?? "idle";
   const joined = teams.filter((t) => t.name);
 
@@ -92,44 +92,98 @@ export function AdminPanel({ quiz, initialGame, teamCodes }: { quiz: Question[];
     return () => clearTimeout(id);
   }, [gameId, phase, state?.timer_ends_at, qKey]);
 
-  // ── demo: the simulated teams answer (and sometimes change their mind) ──
-  // ── automatic reveal: all steps play by themselves, then the scoreboard ──
-  const [autoReveal, setAutoReveal] = useState(() => {
-    try {
-      return localStorage.getItem("xmasquiz-autoreveal") !== "off";
-    } catch {
-      return true;
+  // ── flow: autopilot + "spring prøverunder over" (both remembered in this browser) ──
+  const [autopilot, setAutopilot] = usePersistedFlag("xmasquiz-autopilot", true);
+  const [skipPractice, setSkipPractice] = usePersistedFlag("xmasquiz-skip-practice", false);
+  const [startedHere, setStartedHere] = useState(false);
+  const step = state?.reveal_step ?? 0;
+  const steps = q && phase === "reveal" ? META[q.answerType].revealSteps(state?.reveal_payload ?? null) : 1;
+  const followQ = qi >= 0 ? following(quiz, qi, skipPractice) : null;
+  const firstReal = quiz.find((x) => !x.practice) ?? null;
+  // the game hasn't begun: the lobby (check-in screen with the QR code) – or, for a game created before the lobby
+  // existed, still idle on the first question with nothing scored
+  const notStarted =
+    phase === "lobby" || (!!q && phase === "idle" && !startedHere && allScores.length === 0 && (qi === 0 || q.key === firstReal?.key));
+  const joinedCount = teams.filter((t) => t.name).length;
+  const allLockedNow =
+    phase === "countdown" && joinedCount > 0 && teams.filter((t) => t.name).every((t) => answers.some((a) => a.team_id === t.id && a.locked_at));
+  const media = !!q && (q.mediaType === "audio" || q.mediaType === "video");
+  // draw/closest: drawings that still need a read value (or "ugyldig") before the ranking is complete
+  const unread =
+    q?.answerType === "draw" && q.scoring === "closest" && phase === "locked"
+      ? liveRows.filter((a) => {
+          const j = (a.judgment ?? {}) as { read?: unknown; invalid?: boolean };
+          return (a.value as { path?: string } | null)?.path && !j.invalid && typeof j.read !== "number";
+        }).length
+      : 0;
+  const lastOfRound = !!q && !q.practice && (!followQ || followQ.round !== q.round);
+
+  /** Why the autopilot waits for the quizmaster (null = it doesn't). */
+  const hold: string | null = !q
+    ? "Spørgsmålet findes ikke i quizzen – brug “Hop til”"
+    : notStarted
+      ? "Tryk start, når holdene er tjekket ind"
+      : phase === "question" && media
+        ? "Afspil lyden/videoen – tryk så “Start timer”"
+        : phase === "locked" && q.answerType === "draw"
+          ? "Bedøm tegningerne – tryk så “Vis svar”"
+          : phase === "finished"
+            ? "Quizzen er slut"
+            : null;
+
+  /** How long the autopilot lets the current screen stand before it moves on (null = it waits for something else). */
+  const autoDelay = ((): number | null => {
+    if (!q || hold) return null;
+    switch (phase) {
+      case "idle":
+        return q.index === 1 ? AUTO_MS.roundIntro : AUTO_MS.intro; // a new round gets its intro screen
+      case "question":
+        return AUTO_MS.intro;
+      case "countdown":
+        return allLockedNow ? AUTO_MS.allLocked : null; // otherwise the auto-lock at 0 takes it
+      case "locked":
+        return AUTO_MS.locked;
+      case "reveal": {
+        if (step < steps) {
+          const drawCount = Number(state?.reveal_payload?.drawCount ?? 0);
+          return q.answerType === "draw" && step >= 2 && step <= drawCount + 1 ? AUTO_MS.drawing : AUTO_MS.step;
+        }
+        // the last step gets extra reading time for an explanation (≈ 55 ms per character)
+        return AUTO_MS.last + (q.explanation ? Math.min(14_000, q.explanation.length * 55) : 0);
+      }
+      case "scoreboard":
+        return lastOfRound ? AUTO_MS.roundBoard : AUTO_MS.board;
+      default:
+        return null;
     }
-  });
-  const toggleAuto = (v: boolean) => {
-    setAutoReveal(v);
-    try {
-      localStorage.setItem("xmasquiz-autoreveal", v ? "on" : "off");
-    } catch {}
+  })();
+
+  /** The one next thing to do – the big button and the autopilot both call this. */
+  const advanceNow = (auto = false) => {
+    if (!gameId || !q) return;
+    if (phase === "idle" && media) return act(() => A.showQuestion(gameId)); // media: show it, the quizmaster plays it
+    if (!auto && phase === "locked" && unread > 0 && !window.confirm(`${unread} tegning(er) er ikke aflæst endnu – ranglisten bliver ufuldstændig. Vis svar alligevel?`))
+      return;
+    act(() => A.advance(gameId, { key: qKey, phase, step }, skipPractice));
   };
-  const autoStep = state?.reveal_step ?? 0;
-  const autoSteps = q && phase === "reveal" ? META[q.answerType].revealSteps(state?.reveal_payload ?? null) : 0;
-  const autoDrawCount = Number(state?.reveal_payload?.drawCount ?? 0);
+  const advanceRef = useRef(advanceNow);
   useEffect(() => {
-    if (phase !== "reveal" || !gameId || !q || autoSteps === 0) return;
-    const last = autoStep >= autoSteps;
-    // the last step ALWAYS moves on to the standings; the toggle only decides whether earlier steps advance by themselves.
-    // Practice rounds don't count → no standings; the quizmaster presses "Næste".
-    if (last && q.practice) return;
-    if (!autoReveal && !last) return;
-    // the last step gets extra reading time for an explanation (≈ 55 ms per character, max 20 s in total)
-    const readMs = q.explanation ? Math.min(14_000, q.explanation.length * 55) : 0;
-    const delay = last
-      ? AUTO_MS.last + readMs
-      : q.answerType === "draw" && autoStep >= 2 && autoStep <= autoDrawCount + 1
-        ? AUTO_MS.drawing
-        : AUTO_MS.step;
-    const id = setTimeout(() => {
-      if (last) A.showScoreboard(gameId, qKey);
-      else A.advanceReveal(gameId, autoStep);
-    }, delay);
+    advanceRef.current = advanceNow;
+  });
+  const autoKey = `${qKey}|${phase}|${step}|${allLockedNow}`;
+  useEffect(() => {
+    if (!autopilot || autoDelay === null) return;
+    const id = setTimeout(() => advanceRef.current(true), autoDelay);
     return () => clearTimeout(id);
-  }, [autoReveal, phase, gameId, q, qKey, autoStep, autoSteps, autoDrawCount]);
+    // autoKey: a new screen (question, phase, reveal step, "all locked") restarts the wait
+  }, [autopilot, autoKey, autoDelay]);
+
+  const start = (skip: boolean) => {
+    if (!gameId) return;
+    setSkipPractice(skip);
+    setStartedHere(true);
+    act(() => A.startQuiz(gameId, skip));
+  };
 
   const demoDone = useRef(new Set<string>());
   const demoCount = teams.filter((t) => t.is_demo).length;
@@ -175,39 +229,28 @@ export function AdminPanel({ quiz, initialGame, teamCodes }: { quiz: Question[];
 
   const answeredIds = new Set(answers.map((a) => a.team_id));
   const lockedIds = new Set(answers.filter((a) => a.locked_at).map((a) => a.team_id));
-  const allLocked = phase === "countdown" && joined.length > 0 && joined.every((t) => lockedIds.has(t.id));
-  // draw/closest: drawings that still need a read value (or "ugyldig") before the ranking is complete
-  const unread =
-    q?.answerType === "draw" && q.scoring === "closest" && phase === "locked"
-      ? liveRows.filter((a) => {
-          const j = (a.judgment ?? {}) as { read?: unknown; invalid?: boolean };
-          return (a.value as { path?: string } | null)?.path && !j.invalid && typeof j.read !== "number";
-        }).length
-      : 0;
-  const steps = q && phase === "reveal" ? META[q.answerType].revealSteps(state?.reveal_payload ?? null) : 1;
-  const step = state?.reveal_step ?? 0;
-  const moreSteps = phase === "reveal" && step < steps;
-
-  const can = {
-    show: phase === "idle" || phase === "question",
-    start: phase === "idle" || phase === "question",
-    lock: phase === "countdown",
-    reveal: phase === "locked" || phase === "scoreboard" || phase === "countdown",
-    next: phase !== "countdown" && phase !== "finished",
-    board: phase !== "countdown",
-  };
-  const lastOfRound = !!q && !q.practice && (!nextQ || nextQ.round !== q.round);
-  const primary: Record<Phase, string> = {
-    idle: "show",
-    question: "start",
-    countdown: "lock",
-    locked: "reveal",
-    reveal: moreSteps ? "next" : lastOfRound ? "board" : "next",
-    scoreboard: "next",
-    finished: "board",
-  };
-  const btn = (id: keyof typeof can) => `btn h-14 text-base ${primary[phase] === id ? "btn-gold" : "btn-ghost"}`;
   const AdminView = q ? REGISTRY[q.answerType].AdminView : null;
+
+  // "Start runde 2: …" / "Næste spørgsmål (3/7)" / "Afslut quizzen"
+  const nextLabel = !followQ
+    ? "Afslut quizzen"
+    : followQ.index === 1 && (followQ.round !== q?.round || followQ.practice !== q?.practice || followQ.roundTitle !== q?.roundTitle)
+      ? followQ.practice
+        ? `Start prøverunde: ${followQ.roundTitle}`
+        : `Start runde ${followQ.round}: ${followQ.roundTitle}`
+      : `Næste spørgsmål (${followQ.index}/${followQ.roundSize})`;
+  const primaryLabel: Record<Phase, string> = {
+    lobby: "▶ Start quizzen",
+    idle: media ? "Vis spørgsmål" : "▶ Start spørgsmålet",
+    question: "▶ Start timer",
+    countdown: "🔒 Lås svarene nu",
+    locked: "Vis svar",
+    reveal: step < steps ? `Næste trin (${step + 1}/${steps})` : q?.practice ? nextLabel : "Vis stillingen",
+    scoreboard: nextLabel,
+    finished: "",
+  };
+  // the blocks of the quiz as they are played: practice rounds and real rounds, in order
+  const blocks = roundBlocks(quiz);
 
   return (
     <main className="mx-auto max-w-[1500px] p-4 sm:p-6">
@@ -291,95 +334,175 @@ export function AdminPanel({ quiz, initialGame, teamCodes }: { quiz: Question[];
             )}
           </div>
 
-          <div className="card-dark grid grid-cols-2 gap-3 p-5 sm:grid-cols-3">
-            <button className={btn("show")} disabled={pending || !can.show} onClick={() => act(() => A.showQuestion(game.id))}>Vis spørgsmål</button>
-            <button className={btn("start")} disabled={pending || !can.start} onClick={() => act(() => A.startTimer(game.id))}>Start timer</button>
-            <button className={btn("lock")} disabled={pending || !can.lock} onClick={() => act(() => A.lockNow(game.id))}>Lås nu</button>
-            <button
-              className={btn("reveal")}
-              disabled={pending || !can.reveal}
-              onClick={() => {
-                if (unread > 0 && !window.confirm(`${unread} tegning(er) er ikke aflæst endnu – ranglisten bliver ufuldstændig. Vis svar alligevel?`)) return;
-                act(() => A.reveal(game.id));
-              }}
-            >
-              Vis svar
-            </button>
-            <button
-              className={btn("next")}
-              disabled={pending || !can.next}
-              onClick={() => act(() => (moreSteps ? A.advanceReveal(game.id) : A.next(game.id)))}
-            >
-              {moreSteps ? `Næste trin (${step + 1}/${steps})` : "Næste"}
-            </button>
-            <button className={btn("board")} disabled={pending || !can.board} onClick={() => act(() => A.showScoreboard(game.id))}>Scoreboard</button>
-            {allLocked && (
-              <p className="col-span-full animate-pop rounded-lg bg-gold/15 px-3 py-2 text-sm text-gold">
-                Alle hold har låst deres svar 🔒 – tryk “Lås nu” for at gå videre
-              </p>
-            )}
-            <label className="col-span-full flex cursor-pointer items-center gap-3 border-t border-gold/15 pt-4 text-sm">
-              <input type="checkbox" className="h-4 w-4 accent-[#d9b97a]" checked={autoReveal} onChange={(e) => toggleAuto(e.target.checked)} />
-              <span>
-                <b>Automatisk afsløring</b>
-                <span className="text-cream/50"> – trinene kører af sig selv (sidste trin går altid til stillingen efter 6 sek.)</span>
-              </span>
-              {phase === "reveal" && (autoReveal || step >= steps) && (
-                <span className="ml-auto rounded-full bg-gold/15 px-2 py-0.5 text-xs text-gold">
-                  {step >= steps ? "stilling om lidt…" : `trin ${step}/${steps} kører…`}
-                </span>
-              )}
-            </label>
-            {state && (state.media_type === "audio" || state.media_type === "video") && <MediaControls gameId={game.id} state={state} act={act} />}
-          </div>
+          {notStarted ? (
+            <div className="card-dark space-y-4 p-5">
+              <div>
+                <h2 className="font-display text-2xl">Klar til at starte?</h2>
+                <p className="text-sm text-cream/60">
+                  {joinedCount} hold er tjekket ind. Storskærmen viser velkomst og QR-kode, indtil du starter quizzen. Herefter kører den af sig selv – du kan altid
+                  holde pause eller springe videre.
+                </p>
+              </div>
+              <div className={`grid gap-3 ${quiz[0]?.practice ? "sm:grid-cols-2" : ""}`}>
+                {quiz[0]?.practice && (
+                  <button className="btn btn-gold h-auto flex-col py-4 text-lg" disabled={pending} onClick={() => start(false)}>
+                    ▶ Start med prøverunde
+                    <span className="text-xs font-normal opacity-70">{quiz[0].roundTitle} – og de andre prøverunder undervejs</span>
+                  </button>
+                )}
+                <button
+                  className={`btn h-auto flex-col py-4 text-lg ${quiz[0]?.practice ? "btn-ghost" : "btn-gold"}`}
+                  disabled={pending || !firstReal}
+                  onClick={() => start(true)}
+                >
+                  ▶ Start runde 1
+                  <span className="text-xs font-normal opacity-70">
+                    {firstReal?.roundTitle}
+                    {quiz.some((x) => x.practice) && " – uden prøverunder"}
+                  </span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            phase !== "finished" && (
+              <div className="card-dark space-y-4 p-5">
+                <button className="btn btn-gold h-16 w-full text-lg" disabled={pending || !q} onClick={() => advanceNow()}>
+                  {primaryLabel[phase]}
+                </button>
 
-          {nextQ && (
+                {/* what happens next */}
+                <div className="flex items-center gap-3 text-sm">
+                  {autopilot ? (
+                    hold ? (
+                      <span className="rounded-full bg-gold/15 px-3 py-1 text-gold">⏸ {hold}</span>
+                    ) : autoDelay !== null ? (
+                      <span className="flex min-w-0 flex-1 items-center gap-3">
+                        <span className="shrink-0 text-cream/70">Autopilot → {primaryLabel[phase]}</span>
+                        <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-pine-950">
+                          <span key={autoKey} className="autopilot-bar block h-full bg-gold" style={{ animationDuration: `${autoDelay}ms` }} />
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="text-cream/70">Autopilot: låser, når tiden er gået eller alle hold har låst</span>
+                    )
+                  ) : (
+                    <span className="text-cream/50">Autopilot er sat på pause – du trykker selv videre</span>
+                  )}
+                  <button className="btn btn-ghost ml-auto shrink-0 px-3 py-1.5 text-xs" onClick={() => setAutopilot(!autopilot)}>
+                    {autopilot ? "⏸ Pause" : "▶ Slå autopilot til"}
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-2 border-t border-gold/15 pt-4">
+                  <button
+                    className="btn btn-ghost"
+                    disabled={pending}
+                    onClick={() => {
+                      if (phase === "countdown" && !window.confirm("Timeren kører – spring spørgsmålet over alligevel?")) return;
+                      act(() => A.next(game.id, skipPractice));
+                    }}
+                  >
+                    ⏭ Spring til næste spørgsmål
+                  </button>
+                  {phase === "countdown" && (
+                    <button className="btn btn-ghost" disabled={pending} onClick={() => act(() => A.lockNow(game.id))}>
+                      🔒 Lås nu
+                    </button>
+                  )}
+                  {(phase === "idle" || phase === "question") && !media && (
+                    <button className="btn btn-ghost" disabled={pending || phase === "question"} onClick={() => act(() => A.showQuestion(game.id))}>
+                      Vis spørgsmålet uden timer
+                    </button>
+                  )}
+                  <button className="btn btn-ghost" disabled={pending || phase === "countdown" || phase === "scoreboard"} onClick={() => act(() => A.showScoreboard(game.id))}>
+                    Vis stillingen
+                  </button>
+                </div>
+                {state && (state.media_type === "audio" || state.media_type === "video") && <MediaControls gameId={game.id} state={state} act={act} />}
+              </div>
+            )
+          )}
+
+          {followQ && !notStarted && phase !== "finished" && (
             <div className="card-dark p-5 text-sm">
               <p className="mb-1 text-xs uppercase tracking-widest text-cream/50">
-                Næste · {roundTag(nextQ)} S{nextQ.index} {nextQ.round !== q?.round && `· ny runde: ${nextQ.roundTitle}`}
+                Derefter · {roundTag(followQ)} S{followQ.index} {(followQ.round !== q?.round || followQ.roundTitle !== q?.roundTitle) && `· ${followQ.roundTitle}`}
               </p>
               <p className="text-cream/90">
-                {nextQ.country && <Flag code={nextQ.country} className="mr-2 h-4 align-[-2px]" />}
-                {nextQ.text}
+                {followQ.country && <Flag code={followQ.country} className="mr-2 h-4 align-[-2px]" />}
+                {followQ.text}
               </p>
-              <p className="mt-1 text-gold/80">Facit: {META[nextQ.answerType].answerText(nextQ)}</p>
+              <p className="mt-1 text-gold/80">Facit: {META[followQ.answerType].answerText(followQ)}</p>
             </div>
           )}
 
-          <div className="card-dark flex flex-wrap items-center gap-3 p-5 text-sm">
-            <label className="flex items-center gap-2">
-              <span className="text-cream/60">Hop til</span>
-              <select
-                className="field w-auto py-2"
-                value={qKey}
-                onChange={(e) => act(() => A.gotoQuestion(game.id, e.target.value))}
-                disabled={pending || phase === "countdown"}
-              >
-                {quiz.map((x) => (
-                  <option key={x.key} value={x.key}>
-                    {roundTag(x)} S{x.index} – {x.text.slice(0, 50)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              className="btn btn-ghost"
-              disabled={pending || phase === "countdown"}
-              onClick={() => {
-                if (!window.confirm("Slet alle svar (og beregnede point) for dette spørgsmål?")) return;
-                demoDone.current.clear();
-                act(() => A.clearAnswers(game.id));
-              }}
-            >
-              Ryd svar for spørgsmålet
-            </button>
-            <button
-              className="btn btn-danger ml-auto"
-              disabled={pending}
-              onClick={() => window.confirm("Afslut spillet? Storskærm og hold kobles af.") && act(() => A.endGame(game.id))}
-            >
-              Afslut spil
-            </button>
+          <div className="card-dark space-y-3 p-5 text-sm">
+            <p className="text-xs uppercase tracking-widest text-cream/50">Hop til runde</p>
+            <div className="flex flex-wrap gap-2">
+              {blocks.map((b) => {
+                const here = !!q && b.questions.some((x) => x.key === q.key);
+                const skipped = b.practice && skipPractice;
+                return (
+                  <button
+                    key={b.questions[0].key}
+                    className={`rounded-full border px-3 py-1.5 text-xs transition ${
+                      here ? "border-gold bg-gold font-semibold text-ink" : "border-gold/25 text-cream/80 hover:border-gold/60"
+                    } ${skipped && !here ? "opacity-40" : ""}`}
+                    disabled={pending}
+                    title={skipped ? "Prøverunder springes over i dette spil" : undefined}
+                    onClick={() => {
+                      if (phase === "countdown" && !window.confirm("Timeren kører – hop alligevel?")) return;
+                      act(() => A.gotoQuestion(game.id, b.questions[0].key));
+                    }}
+                  >
+                    {b.practice ? "Prøve" : `R${b.round}`} · {b.title}
+                  </button>
+                );
+              })}
+            </div>
+            <details className="group">
+              <summary className="cursor-pointer select-none text-xs text-cream/50 hover:text-cream/80">Mere: hop til et bestemt spørgsmål, prøverunder, ryd svar, afslut</summary>
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <select
+                  className="field w-auto max-w-full py-2"
+                  value={qKey}
+                  onChange={(e) => act(() => A.gotoQuestion(game.id, e.target.value))}
+                  disabled={pending || phase === "countdown"}
+                >
+                  {blocks.map((b) => (
+                    <optgroup key={b.questions[0].key} label={`${b.practice ? "Prøverunde" : `Runde ${b.round}`} · ${b.title}`}>
+                      {b.questions.map((x) => (
+                        <option key={x.key} value={x.key}>
+                          S{x.index} – {x.text.slice(0, 60)}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+                <label className="flex cursor-pointer items-center gap-2">
+                  <input type="checkbox" className="h-4 w-4 accent-[#d9b97a]" checked={skipPractice} onChange={(e) => setSkipPractice(e.target.checked)} />
+                  Spring prøverunder over
+                </label>
+                <button
+                  className="btn btn-ghost"
+                  disabled={pending || phase === "countdown"}
+                  onClick={() => {
+                    if (!window.confirm("Slet alle svar (og beregnede point) for dette spørgsmål?")) return;
+                    demoDone.current.clear();
+                    act(() => A.clearAnswers(game.id));
+                  }}
+                >
+                  Ryd svar for spørgsmålet
+                </button>
+                <button
+                  className="btn btn-danger ml-auto"
+                  disabled={pending}
+                  onClick={() => window.confirm("Afslut spillet? Storskærm og hold kobles af.") && act(() => A.endGame(game.id))}
+                >
+                  Afslut spil
+                </button>
+              </div>
+            </details>
           </div>
         </section>
 
@@ -453,8 +576,48 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
 /** "R3" – or "Prøve" for practice questions */
 const roundTag = (x: Question) => (x.practice ? "Prøve" : `R${x.round}`);
 
-/** Automatic reveal timing (ms): per drawing shown one at a time · other steps · last step before the scoreboard. */
-const AUTO_MS = { drawing: 3500, step: 4500, last: 6000 };
+/**
+ * Autopilot timing (ms): intro before a question (a new round's intro stands longer) · all teams locked → lock ·
+ * locked → reveal · per drawing shown one at a time · other reveal steps · last step before the standings ·
+ * standings after a question / after the last question of a round (the round winner is celebrated).
+ */
+const AUTO_MS = { intro: 3000, roundIntro: 7000, allLocked: 1500, locked: 2500, drawing: 3500, step: 4500, last: 6000, board: 7000, roundBoard: 14000 };
+
+/** A yes/no setting remembered in this browser (localStorage). */
+function usePersistedFlag(key: string, fallback: boolean) {
+  const [v, setV] = useState(() => {
+    try {
+      const s = localStorage.getItem(key);
+      return s === null ? fallback : s === "on";
+    } catch {
+      return fallback;
+    }
+  });
+  const set = (next: boolean) => {
+    setV(next);
+    try {
+      localStorage.setItem(key, next ? "on" : "off");
+    } catch {}
+  };
+  return [v, set] as const;
+}
+
+/** The question after quiz[i] – skipping practice rounds when the game is played without them (mirrors the server). */
+function following(quiz: Question[], i: number, skipPractice: boolean) {
+  for (let k = i + 1; k < quiz.length; k++) if (!(skipPractice && quiz[k].practice)) return quiz[k];
+  return null;
+}
+
+/** The quiz as it is played: consecutive questions of the same round (practice rounds are their own blocks). */
+function roundBlocks(quiz: Question[]) {
+  const blocks: { round: number; practice: boolean; title: string; questions: Question[] }[] = [];
+  for (const x of quiz) {
+    const last = blocks[blocks.length - 1];
+    if (last && last.round === x.round && last.practice === x.practice && last.title === x.roundTitle) last.questions.push(x);
+    else blocks.push({ round: x.round, practice: x.practice, title: x.roundTitle, questions: [x] });
+  }
+  return blocks;
+}
 
 function pointsRule(q: Question) {
   const m = q.pointMultiplier > 1 ? ` × ${q.pointMultiplier}` : "";

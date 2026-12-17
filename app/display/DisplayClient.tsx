@@ -69,8 +69,11 @@ export function DisplayClient() {
   else if (!game || !state) body = <Waiting />;
   else
     switch (state.phase) {
+      case "lobby":
+        body = <Lobby teams={joined} origin={origin} />;
+        break;
       case "idle":
-        body = <RoundIntro state={state} teams={joined} origin={origin} showJoin={scores.length === 0 && state.current_round <= 1} />;
+        body = <RoundIntro state={state} />;
         break;
       case "question":
         body = <QuestionView state={state} audioPlaying={audioPlaying} />;
@@ -156,7 +159,7 @@ export function DisplayClient() {
         />
       )}
 
-      {state && state.phase !== "idle" && state.phase !== "finished" && (
+      {state && state.phase !== "lobby" && state.phase !== "idle" && state.phase !== "finished" && (
         <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-[2vw] gap-y-[1vh] px-[3vw] pt-[2.4vh]">
           <div className="flex items-center gap-[1.2vw]">
             <Wordmark size="sm" />
@@ -256,46 +259,87 @@ function reviewSize(text: string, compact: boolean) {
   return n < 120 ? "min(2.8vw,4.4vh)" : n < 260 ? "min(2.3vw,3.6vh)" : "min(1.8vw,2.9vh)";
 }
 
-function RoundIntro({ state, teams, origin, showJoin }: { state: GameState; teams: Team[]; origin: string; showJoin: boolean }) {
-  const intro = (
-    <div className="flex flex-col items-center gap-[3vh] text-center">
-      <Wordmark size="md" />
-      <div className={`hairline ${showJoin ? "w-[30vw]" : "w-[40vw]"}`} />
-      <RoundLabel round={state.current_round} totalRounds={state.total_rounds} className="text-[2vw]" />
-      <h1 className={`font-display font-semibold leading-none text-cream ${showJoin ? "text-[5.5vw]" : "text-[7.5vw]"}`}>{state.round_title}</h1>
-      {state.point_multiplier > 1 && <MultiplierBadge m={state.point_multiplier} />}
-      {state.current_round === 0 && (
-        <p className={`animate-pop whitespace-nowrap rounded-full border-2 border-gold/60 px-[2.4vw] py-[1vh] font-semibold text-gold ${showJoin ? "text-[1.7vw]" : "text-[2.2vw]"}`}>
-          Prøv det af – pointene tæller ikke
-        </p>
-      )}
-      <p className="text-[2.2vw] text-gold-soft/80">
-        {state.current_index === 1 ? "Første spørgsmål kommer om lidt" : `Spørgsmål ${state.current_index} / ${state.round_size} kommer om lidt`}
-      </p>
-      {showJoin && (
-        <div className="flex max-w-[50vw] flex-wrap justify-center gap-[1vw]">
-          {teams.map((t) => (
-            <span key={t.id} className="animate-pop rounded-full border border-gold/40 bg-pine-900/70 px-[1.6vw] py-[0.8vh] text-[1.8vw] font-semibold">
-              ✓ {t.name}
-            </span>
-          ))}
-          {teams.length === 0 && <span className="text-[1.6vw] text-cream/40">Ingen hold tilmeldt endnu</span>}
-        </div>
-      )}
-    </div>
-  );
+function RoundIntro({ state }: { state: GameState }) {
   return (
     <Centered>
       <Snowfall seed={`snow-${state.current_round}`} />
       {state.current_index === 1 && <Sleigh delay={1.2} top={6} />}
-      {showJoin ? (
-        <div className="flex items-center justify-center gap-[6vw]">
-          {intro}
+      <div className="flex flex-col items-center gap-[3vh] text-center">
+        <Wordmark size="md" />
+        <div className="hairline w-[40vw]" />
+        <RoundLabel round={state.current_round} totalRounds={state.total_rounds} className="text-[2vw]" />
+        <h1 className="font-display text-[7.5vw] font-semibold leading-none text-cream">{state.round_title}</h1>
+        {state.point_multiplier > 1 && <MultiplierBadge m={state.point_multiplier} />}
+        {state.current_round === 0 && (
+          <p className="animate-pop whitespace-nowrap rounded-full border-2 border-gold/60 px-[2.4vw] py-[1vh] text-[2.2vw] font-semibold text-gold">
+            Prøv det af – pointene tæller ikke
+          </p>
+        )}
+        <p className="text-[2.2vw] text-gold-soft/80">
+          {state.current_index === 1 ? "Første spørgsmål kommer om lidt" : `Spørgsmål ${state.current_index} / ${state.round_size} kommer om lidt`}
+        </p>
+      </div>
+    </Centered>
+  );
+}
+
+/** Before the quiz starts: welcome, how to check in, the QR code – and the teams popping in as they join. */
+function Lobby({ teams, origin }: { teams: Team[]; origin: string }) {
+  const steps = ["Scan QR-koden med en telefon", "Indtast jeres holdkode", "Find på et godt holdnavn"];
+  return (
+    <Centered>
+      <Snowfall seed="snow-lobby" />
+      <Sleigh delay={1.5} top={3} />
+      <div className="relative z-10 flex flex-col gap-[3.5vh] px-[1vw]">
+        <header className="space-y-[1.2vh] text-center">
+          <p className="flex items-center justify-center gap-[0.8vw] text-[min(1.3vw,2.3vh)] font-semibold uppercase tracking-[0.35em] text-gold">
+            <Star className="h-[1.2vw] w-[1.2vw]" /> Velkommen til <Star className="h-[1.2vw] w-[1.2vw]" />
+          </p>
+          <h1 className="whitespace-nowrap font-display text-[min(4.6vw,8.4vh)] font-semibold leading-none text-cream">
+            Den kæmpe store <span className="text-gold">elite jule quiz</span>
+          </h1>
+        </header>
+
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-[2.2vw]">
+          <div className="flex min-w-0 flex-col gap-[3vh]">
+            <ol className="space-y-[1.4vh]">
+              {steps.map((s, i) => (
+                <li key={s} className="animate-fade-up flex items-center gap-[1vw] text-[min(1.45vw,2.6vh)] text-cream/90" style={{ animationDelay: `${300 + i * 150}ms` }}>
+                  <span className="grid h-[min(2.6vw,4.6vh)] w-[min(2.6vw,4.6vh)] shrink-0 place-items-center rounded-full bg-gold font-display font-bold text-ink">{i + 1}</span>
+                  {s}
+                </li>
+              ))}
+            </ol>
+            <div className="space-y-[1.2vh]">
+              <p className="text-[min(1.1vw,2vh)] font-semibold uppercase tracking-[0.3em] text-gold-soft/80">
+                {teams.length === 0 ? "Venter på det første hold…" : `Tjekket ind · ${teams.length} hold`}
+              </p>
+              <div className="flex flex-wrap gap-[0.6vw]">
+                {teams.map((t) => (
+                  <span
+                    key={t.id}
+                    className="animate-pop flex max-w-full items-center gap-[0.6vw] rounded-full bg-pine-900/80 px-[1.1vw] py-[0.6vh] text-[min(1.3vw,2.4vh)] font-semibold ring-1 ring-gold/30"
+                  >
+                    <span className="h-[0.9vw] w-[0.9vw] shrink-0 rounded-full" style={{ background: teamColor(t.slot) }} />
+                    <span className="truncate">{t.name}</span>
+                  </span>
+                ))}
+                {teams.length === 0 && <span className="h-[5vh] w-[12vw] animate-pulse rounded-full bg-pine-900/60 ring-1 ring-gold/15" />}
+              </div>
+            </div>
+          </div>
+
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/media/lobby-santa.webp"
+            alt="Julemanden med en sukkerroe og en sæk fra UBS – United Beet Seeds"
+            className="lobby-santa h-[min(44vh,24vw)] w-auto self-end drop-shadow-[0_3vh_4vh_rgba(0,0,0,0.55)]"
+          />
+
           <JoinQr origin={origin} />
         </div>
-      ) : (
-        intro
-      )}
+      </div>
+      <p className="relative z-10 mt-[3vh] animate-pulse text-center text-[min(1.4vw,2.5vh)] text-cream/60">Quizzen starter om lidt …</p>
     </Centered>
   );
 }
@@ -304,13 +348,15 @@ function RoundIntro({ state, teams, origin, showJoin }: { state: GameState; team
 function JoinQr({ origin }: { origin: string }) {
   return (
     <div className="animate-pop relative z-10 flex shrink-0 flex-col items-center gap-[2vh]">
-      <p className="text-[2.4vw] font-semibold text-gold">Scan og tjek ind som hold</p>
+      <p className="text-[min(1.8vw,3.2vh)] font-semibold text-gold">Scan og tjek ind som hold</p>
       <div className="rounded-[2vmin] bg-white p-[3vmin] shadow-[0_3vh_8vh_-2vh_rgba(0,0,0,0.7)] ring-[0.6vmin] ring-gold">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/media/join-qr.png" alt="QR-kode til holdenes login" className="h-[42vh] w-[42vh] [image-rendering:pixelated]" />
+        <img src="/media/join-qr.png" alt="QR-kode til holdenes login" className="h-[min(32vh,18vw)] w-[min(32vh,18vw)] [image-rendering:pixelated]" />
       </div>
-      <p className="text-[1.6vw] text-cream/80">
-        …eller gå til <span className="font-semibold text-gold">{origin}/play</span> og indtast jeres kode
+      <p className="max-w-[26vw] text-center text-[min(1.25vw,2.2vh)] leading-snug text-cream/80">
+        …eller gå til <span className="whitespace-nowrap font-semibold text-gold">{origin}/play</span>
+        <br />
+        og indtast jeres kode
       </p>
     </div>
   );
