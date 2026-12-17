@@ -20,6 +20,7 @@ import {
  * question: { key, text, mediaType, mediaUrl, timerSeconds?, answer, showTextOnPlay?, revealMediaUrl?, source?, ...type-specific }
  * unit / parts may also be set per question (overrides the round).
  * question.headline: optional headline shown above the text (a text starting with "line + blank line" is split automatically).
+ * answerType "draw" = fritekst: the teams type their answer; round.input: "draw" lets them draw it on a canvas instead.
  * round.practice: true → a practice round ("Prøverunde"): anywhere (e.g. right before the round it rehearses), played as round 0, points never count.
  * round.reviewStyle ("google" | "tripadvisor") shows the questions as review cards; question.review { author, rating, date, title }.
  */
@@ -118,6 +119,7 @@ export function parseQuiz(input: unknown): Question[] {
         review,
         headline: typeof q.headline === "string" && q.headline.trim() ? q.headline.trim().slice(0, 200) : null,
         extra: Object.fromEntries(Object.entries(q).filter(([k]) => !COMMON.has(k))),
+        drawing: type === "draw" && r.input === "draw",
         scoring: type === "draw" ? scoring : null,
         unit: String(q.unit ?? r.unit ?? ""),
         parts,
@@ -136,7 +138,8 @@ export function parseQuiz(input: unknown): Question[] {
       out.push(question);
     });
   });
-  return out.sort((a, b) => a.round - b.round || a.index - b.index);
+  // Keep the file order: it IS the play order. (Sorting by round would pull every practice round – round 0 – to the front.)
+  return out;
 }
 
 export interface Quiz {

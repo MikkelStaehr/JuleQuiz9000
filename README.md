@@ -33,7 +33,7 @@ Der er fire svartyper. Hver svartype har sin egen mappe med `PlayInput.tsx` (hol
 
 | Type         | Input                                                    | Scoring                                                                                       | Reveal                                                           |
 | ------------ | -------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `draw`       | Canvas med pen, viskelæder, fortryd, ryd og 3 tykkelser. PNG'en uploades ved lås | Sættes på runden med `scoring`: **closest** (quizmaster indtaster den aflæste værdi eller vælger "ugyldig", så rangeres holdene efter afstand), **manual-parts** (✓/✗ pr. del) eller **manual** (0/1/2) | Én tegning ad gangen med zoom, så alle i grid, så facit (og rangliste ved closest) |
+| `draw` (fritekst) | Et stort tekstfelt, der gemmes mens man skriver. Med `"input": "draw"` på runden tegner holdene i stedet (canvas, PNG uploades ved lås) | Sættes på runden med `scoring`: **closest** (tallet i svaret aflæses automatisk; quizmaster retter eller vælger "ugyldig", så rangeres holdene efter afstand), **manual-parts** (✓/✗ pr. del) eller **manual** (0/1/2; svar der matcher facit får point automatisk, flere godkendte svar adskilles med `/`) | Alle holds svar på én gang, så facit med point på hvert svar (og rangliste ved closest) |
 | `geo`        | Leaflet/OSM-kort, hvor holdet trykker for at sætte eller flytte en nål. Street View-billedet kan foldes sammen og vises i fuld skærm med zoom | Haversine-afstand i km. Placeringerne giver 3/2/1 (`pointsByRank`) | Først nåle, så facit-nål, så linjer med km, så rangliste          |
 | `true-false` | To store knapper (`labels`) og satsning 1–3, hvis `wagerEnabled` er slået til | Uden satsning giver rigtigt svar `pointsCorrect`. Med satsning giver rigtigt +sats og forkert −sats | Alle kort vendes samtidig, så facit og pointændring, og til sidst evt. `revealMediaUrl` |
 | `choice`     | 2–4 knapper (A–D) fra spørgsmålets `options`. Hver svarmulighed har tekst og/eller et land (`country`), som vises med flag. Et årstal (`year`, fx til "Hvad kom først?") holdes skjult og vises først med facit | Rigtigt svar giver `pointsCorrect`, forkert eller intet svar giver 0 | Holdene vises under den svarmulighed, de valgte, så lyser facit op med point, og til sidst evt. `revealMediaUrl` |
@@ -86,7 +86,7 @@ Medierne ligger i `public/media/`. Eksemplerne er pladsholdere, som du skal erst
 
 **Start demo** opretter fire simulerede hold med forskelligt niveau:
 
-- **Tegning:** holdene afleverer håndskrevne PNG'er ved lås.
+- **Fritekst:** holdene skriver et svar (eller afleverer håndskrevne PNG'er, hvis runden er sat til tegning).
 - **Kort:** de sætter nåle tæt på eller langt fra facit.
 - **Sandt/falsk:** de svarer og satser.
 - Ét hold skifter mening undervejs.

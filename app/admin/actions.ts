@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { ADMIN_COOKIE, adminToken, checkPassword, requireAdmin } from "@/lib/admin-auth";
 import { META } from "@/lib/answerTypes/meta";
 import { scoreQuestion } from "@/lib/answerTypes/scoring";
-import { drawJudgingComplete } from "@/lib/answerTypes/draw/score";
+import { drawJudgingComplete, drawText } from "@/lib/answerTypes/draw/score";
 import type { Question, ScoreAnswer, ScoreResult } from "@/lib/answerTypes/types";
 import { findQuestion, getQuiz, invalidateQuizCache, nextQuestion, parseQuiz, type Quiz } from "@/lib/quiz";
 import { createMediaUploadUrl, writeQuizContent } from "@/lib/quizStore";
@@ -152,16 +152,17 @@ async function computeScores(gameId: string, q: Question): Promise<ScoreResult[]
  * auto    – at lock / reveal: write computed points, but only over rows that are still 'auto'
  * judge   – after a quizmaster judgment (draw): write over everything except manual overrides
  * approve – quizmaster pressed "Godkend": same as judge, marked 'approved'
- * draw/closest is only written once every drawing has been read or marked "ugyldig".
+ * draw/closest is only written once every answer has a value (typed or read) or is marked "ugyldig".
  */
 async function storeScores(gameId: string, q: Question, mode: "auto" | "judge" | "approve") {
   const sb = getAdminSupabase();
   const answers = await loadScoreAnswers(gameId, q);
   if (q.answerType === "draw" && !drawJudgingComplete(q, answers)) {
-    if (mode === "approve") throw new Error("Aflæs alle tegninger (eller markér dem ugyldige) før pointene kan godkendes");
+    if (mode === "approve") throw new Error("Aflæs alle svar (eller markér dem ugyldige) før pointene kan godkendes");
     return;
   }
-  if (q.answerType === "draw" && mode === "auto" && answers.every((a) => !a.judgment)) return; // nothing judged yet
+  // drawings: nothing to write before the quizmaster has judged something (typed answers are scored automatically right away)
+  if (q.answerType === "draw" && mode === "auto" && answers.every((a) => !a.judgment && !drawText(a.value))) return;
   const results = scoreQuestion(q, answers);
   const { data: existing } = await sb.from("scores").select("team_id, source").eq("game_id", gameId).eq("question_key", q.key);
   const src = new Map((existing ?? []).map((s) => [s.team_id as string, s.source as string]));
@@ -339,18 +340,12 @@ async function doReveal(gameId: string, q: Question, phase: string) {
       ...META[q.answerType].revealPayload(q),
       source: q.source,
       explanation: q.explanation,
-      ...(q.answerType === "draw" ? { drawCount: await countDrawings(gameId, q.key) } : {}),
     },
     media_command: "stop",
     media_seek: null,
   });
   // late answers (grace period) are included; approved/manual points are kept
   await storeScores(gameId, q, "auto");
-}
-
-async function countDrawings(gameId: string, key: string) {
-  const { data } = await getAdminSupabase().from("answers").select("value").eq("game_id", gameId).eq("question_key", key);
-  return (data ?? []).filter((a) => typeof (a.value as { path?: unknown } | null)?.path === "string").length;
 }
 
 /** Stepwise reveal (e.g. geo: pins → facit → lines → ranking). */
@@ -512,7 +507,7 @@ export async function approveScores(gameId: string): Promise<Result> {
 export async function judgeAnswer(gameId: string, teamId: string, judgment: Record<string, unknown>): Promise<Result> {
   return run(async () => {
     const { q } = await current(gameId);
-    if (q.answerType !== "draw") throw new Error("Kun for tegne-spørgsmål");
+    if (q.answerType !== "draw") throw new Error("Kun for fritekst-spørgsmål");
     const clean: Record<string, unknown> = {};
     if ("read" in judgment) clean.read = typeof judgment.read === "number" && Number.isFinite(judgment.read) ? judgment.read : null;
     if ("invalid" in judgment) clean.invalid = judgment.invalid === true;

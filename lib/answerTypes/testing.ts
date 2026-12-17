@@ -25,6 +25,7 @@ export function makeQuestion(answerType: AnswerTypeId, answer: unknown, over: Pa
     review: null,
     headline: null,
     extra: {},
+    drawing: false,
     scoring: answerType === "draw" ? "manual" : null,
     unit: "",
     parts: [],

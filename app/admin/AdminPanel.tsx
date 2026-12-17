@@ -8,7 +8,8 @@ import { TimerRing } from "@/components/TimerRing";
 import { inCountry } from "@/lib/countries";
 import { META } from "@/lib/answerTypes/meta";
 import { REGISTRY } from "@/lib/answerTypes/registry";
-import type { Question, ScoreResult } from "@/lib/answerTypes/types";
+import { needsReading } from "@/lib/answerTypes/draw/score";
+import type { ClosestJudgment, Question, ScoreResult } from "@/lib/answerTypes/types";
 import { serverNow, useClockSync } from "@/lib/clock";
 import { standings, useActiveGame, useGame } from "@/lib/useGame";
 import { multiplierLabel, signed, teamColor, type AnswerValue, type Game, type Phase, type TeamWithCode } from "@/lib/types";
@@ -108,13 +109,10 @@ export function AdminPanel({ quiz, initialGame, teamCodes }: { quiz: Question[];
   const allLockedNow =
     phase === "countdown" && joinedCount > 0 && teams.filter((t) => t.name).every((t) => answers.some((a) => a.team_id === t.id && a.locked_at));
   const media = !!q && (q.mediaType === "audio" || q.mediaType === "video");
-  // draw/closest: drawings that still need a read value (or "ugyldig") before the ranking is complete
+  // fritekst/closest: answers that still need a read value (or "ugyldig") before the ranking is complete
   const unread =
     q?.answerType === "draw" && q.scoring === "closest" && phase === "locked"
-      ? liveRows.filter((a) => {
-          const j = (a.judgment ?? {}) as { read?: unknown; invalid?: boolean };
-          return (a.value as { path?: string } | null)?.path && !j.invalid && typeof j.read !== "number";
-        }).length
+      ? liveRows.filter((a) => needsReading(a.value, (a.judgment ?? {}) as ClosestJudgment)).length
       : 0;
   const lastOfRound = !!q && !q.practice && (!followQ || followQ.round !== q.round);
 
@@ -126,7 +124,7 @@ export function AdminPanel({ quiz, initialGame, teamCodes }: { quiz: Question[];
       : phase === "question" && media
         ? "Afspil lyden/videoen – tryk så “Start timer”"
         : phase === "locked" && q.answerType === "draw"
-          ? "Bedøm tegningerne – tryk så “Vis svar”"
+          ? "Tjek svarene – tryk så “Vis svar”"
           : phase === "finished"
             ? "Quizzen er slut"
             : null;
@@ -145,8 +143,8 @@ export function AdminPanel({ quiz, initialGame, teamCodes }: { quiz: Question[];
         return AUTO_MS.locked;
       case "reveal": {
         if (step < steps) {
-          const drawCount = Number(state?.reveal_payload?.drawCount ?? 0);
-          return q.answerType === "draw" && step >= 2 && step <= drawCount + 1 ? AUTO_MS.drawing : AUTO_MS.step;
+          // fritekst: every team's answer is on screen at once – give the room time to read them
+          return q.answerType === "draw" && step === 1 ? AUTO_MS.answers + joinedCount * AUTO_MS.perAnswer : AUTO_MS.step;
         }
         // the last step gets extra reading time for an explanation (≈ 55 ms per character)
         return AUTO_MS.last + (q.explanation ? Math.min(14_000, q.explanation.length * 55) : 0);
@@ -162,7 +160,7 @@ export function AdminPanel({ quiz, initialGame, teamCodes }: { quiz: Question[];
   const advanceNow = (auto = false) => {
     if (!gameId || !q) return;
     if (phase === "idle" && media) return act(() => A.showQuestion(gameId)); // media: show it, the quizmaster plays it
-    if (!auto && phase === "locked" && unread > 0 && !window.confirm(`${unread} tegning(er) er ikke aflæst endnu – ranglisten bliver ufuldstændig. Vis svar alligevel?`))
+    if (!auto && phase === "locked" && unread > 0 && !window.confirm(`${unread} svar er ikke aflæst endnu – ranglisten bliver ufuldstændig. Vis svar alligevel?`))
       return;
     act(() => A.advance(gameId, { key: qKey, phase, step }, skipPractice));
   };
@@ -581,7 +579,7 @@ const roundTag = (x: Question) => (x.practice ? "Prøve" : `R${x.round}`);
  * locked → reveal · per drawing shown one at a time · other reveal steps · last step before the standings ·
  * standings after a question / after the last question of a round (the round winner is celebrated).
  */
-const AUTO_MS = { intro: 3000, roundIntro: 7000, allLocked: 1500, locked: 2500, drawing: 3500, step: 4500, last: 6000, board: 7000, roundBoard: 14000 };
+const AUTO_MS = { intro: 3000, roundIntro: 7000, allLocked: 1500, locked: 2500, answers: 4000, perAnswer: 600, step: 4500, last: 6000, board: 7000, roundBoard: 14000 };
 
 /** A yes/no setting remembered in this browser (localStorage). */
 function usePersistedFlag(key: string, fallback: boolean) {
@@ -851,7 +849,7 @@ function Setup({ act, pending, error }: { act: Act; pending: boolean; error: str
         <div className="card-dark space-y-4 p-6">
           <h2 className="font-display text-3xl">Demo-mode</h2>
           <p className="text-sm text-cream/60">
-            4 simulerede hold svarer automatisk (tegninger, kortnåle og sandt/falsk) – plus valgfrie rigtige pladser, så du også kan teste /play.
+            4 simulerede hold svarer automatisk (fritekst, kortnåle, svarmuligheder og sandt/falsk) – plus valgfrie rigtige pladser, så du også kan teste /play.
           </p>
           <div className="flex items-center gap-2 text-sm">
             <span className="text-cream/60">Ekstra rigtige hold:</span>

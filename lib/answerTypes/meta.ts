@@ -26,15 +26,14 @@ export function formatNumber(n: number, unit?: string | null): string {
 
 export const DEFAULT_LABELS: TrueFalseLabels = { true: "SANDT", false: "FALSK" };
 
-/** Reveal steps for draw: facit → one drawing at a time (zoom) → grid (→ ranking for closest). */
+/** Reveal steps for draw (fritekst): 1 every team's answer, big · 2 facit + points (· 3 ranking for closest). */
 export function drawRevealSteps(r: Record<string, unknown> | null) {
-  const count = num(r?.drawCount) ? (r!.drawCount as number) : 0;
-  return count + 2 + (r?.scoring === "closest" ? 1 : 0);
+  return r?.scoring === "closest" ? 3 : 2;
 }
 
 export const META: Record<AnswerTypeId, TypeMeta> = {
   draw: {
-    label: "Tegning",
+    label: "Fritekst",
     defaults: { timerSeconds: 60, pointsByRank: [3, 2, 1], pointsCorrect: 1 },
     revealSteps: drawRevealSteps,
     validate(q) {
@@ -43,9 +42,9 @@ export const META: Record<AnswerTypeId, TypeMeta> = {
       if (q.scoring !== "closest" && typeof q.answer !== "string") throw new Error("answer skal være en tekst (facit)");
       if (q.scoring === "manual-parts" && q.parts.length === 0) throw new Error('manual-parts kræver parts, fx ["Sang","Kunstner"]');
     },
-    publicPayload: (q) => ({ scoring: q.scoring, unit: q.unit, parts: q.parts }),
-    // drawCount is filled in by the server at reveal (number of submitted drawings)
-    revealPayload: (q) => ({ answer: q.answer, scoring: q.scoring, unit: q.unit, parts: q.parts }),
+    // input: "text" (default – the teams type the answer) or "draw" (round.input = "draw": a canvas)
+    publicPayload: (q) => ({ scoring: q.scoring, unit: q.unit, parts: q.parts, input: q.drawing ? "draw" : "text" }),
+    revealPayload: (q) => ({ answer: q.answer, scoring: q.scoring, unit: q.unit, parts: q.parts, input: q.drawing ? "draw" : "text" }),
     answerText: (q) => (q.scoring === "closest" ? formatNumber(q.answer as number, q.unit) : String(q.answer)),
   },
 

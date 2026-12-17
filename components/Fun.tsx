@@ -3,7 +3,7 @@
 // Silly, celebratory big-screen animations. Pure CSS keyframes on transform/opacity (see globals.css · "fun").
 // Particles use a seeded PRNG so renders are pure and stable.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /** mulberry32 – tiny deterministic PRNG */
 function rng(seed: number) {
@@ -118,20 +118,31 @@ export function Snowfall({ count = 46, seed = "snow" }: { count?: number; seed?:
   );
 }
 
-/** Santa's sleigh with reindeer flying across the top of the screen. */
+// The sleigh picture (/media/sleigh.webp, 1600×533) is cut into three layers along lines that only cross the reins:
+// the sleigh with Santa + the first reindeer rock together, the two leading reindeer gallop on their own.
+const SLEIGH_PARTS = [
+  { cls: "fun-sleigh-rock", clip: "polygon(0% 0%, 57.2% 0%, 57.2% 45%, 55.6% 56.3%, 53.8% 63.8%, 52.5% 100%, 0% 100%)" },
+  { cls: "fun-gallop", clip: "polygon(57.2% 0%, 76.9% 0%, 76.9% 37.5%, 73.8% 50.7%, 73.1% 100%, 52.5% 100%, 53.8% 63.8%, 55.6% 56.3%, 57.2% 45%)" },
+  { cls: "fun-gallop fun-gallop--late", clip: "polygon(76.9% 0%, 100% 0%, 100% 100%, 73.1% 100%, 73.8% 50.7%, 76.9% 37.5%)" },
+];
+
+/** Santa's sleigh (UBS edition) flying across the top of the screen, leaving a trail of gold dust. */
 export function Sleigh({ delay = 0.6, top = 12, flip = false }: { delay?: number; top?: number; flip?: boolean }) {
   return (
-    <div className="fun-layer pointer-events-none fixed inset-x-0 z-[1400] overflow-hidden" style={{ top: `${top}vh`, height: "14vh" }} aria-hidden>
+    <div className="fun-layer pointer-events-none fixed inset-x-0 z-[1400] overflow-hidden" style={{ top: `${top}vh`, height: "28vh" }} aria-hidden>
       <div className={flip ? "fun-sleigh fun-sleigh--rtl" : "fun-sleigh"} style={{ animationDelay: `${delay}s` }}>
-        <div className="fun-sleigh-bob flex items-end gap-[0.6vw] text-[6vmin] leading-none">
-          {/* emoji reindeer face left → mirror them so they lead the way */}
-          <span className="fun-mirror">🎅</span>
-          <span className="fun-mirror">🛷</span>
-          <span className="fun-mirror fun-rein">🦌</span>
-          <span className="fun-mirror fun-rein" style={{ animationDelay: "0.15s" }}>🦌</span>
-          <span className="fun-mirror fun-rein text-[7vmin]" style={{ animationDelay: "0.3s" }}>
-            🦌<span className="fun-nose" />
-          </span>
+        <div className="fun-sleigh-bob relative aspect-[1600/533] h-[22vh]">
+          {Array.from({ length: 10 }, (_, i) => (
+            <span
+              key={i}
+              className="fun-sleigh-dust"
+              style={{ animationDelay: `${(i * 0.13).toFixed(2)}s`, "--dy": `${((i * 37) % 9) - 4}vh`, top: `${48 + ((i * 23) % 30)}%` } as React.CSSProperties}
+            />
+          ))}
+          {SLEIGH_PARTS.map((part) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={part.cls} src="/media/sleigh.webp" alt="" draggable={false} className={`absolute inset-0 h-full w-full ${part.cls}`} style={{ clipPath: part.clip }} />
+          ))}
         </div>
       </div>
     </div>
@@ -200,6 +211,87 @@ export function RoundWinner({ round, winners, onDone }: { round: number; winners
         </div>
         <p className="fun-pop-late tabular text-[3vw] font-bold text-cream">+{winners[0].roundPoints} point i runde {round}</p>
       </div>
+    </div>
+  );
+}
+
+// ───────────── nisser that pop up on the big screen now and then ─────────────
+
+type NisseMove = "up" | "side" | "walk";
+interface Nisse {
+  src: string;
+  /** up – rises from the bottom edge · side – peeks in from the left edge · walk – walks across the bottom */
+  move: NisseMove;
+  /** the looping motion while it's on screen (.nisse-loop--…) */
+  loop: "dance" | "chomp" | "sway" | "step" | "grumpy" | "thumbs" | "sigh";
+  height: string;
+  /** up: which bottom corner (random when omitted) */
+  side?: "left" | "right";
+}
+
+const NISSER: Nisse[] = [
+  { src: "/media/nisser/disco.webp", move: "up", loop: "dance", height: "46vh", side: "left" },
+  { src: "/media/nisser/hotdog.webp", move: "up", loop: "chomp", height: "42vh", side: "right" },
+  { src: "/media/nisser/roe.webp", move: "up", loop: "sway", height: "40vh" },
+  { src: "/media/nisser/shopping.webp", move: "walk", loop: "step", height: "40vh" },
+  { src: "/media/nisser/smoeg.webp", move: "side", loop: "grumpy", height: "50vh" },
+  { src: "/media/nisser/ligger.webp", move: "up", loop: "thumbs", height: "24vh", side: "right" },
+  { src: "/media/nisser/konge.webp", move: "up", loop: "sigh", height: "50vh" },
+];
+
+interface NisseShow {
+  key: number;
+  nisse: Nisse;
+  style: React.CSSProperties;
+}
+
+/**
+ * Every 35–80 s one of the nisser pops up at the edge of the big screen for a few seconds.
+ * `enabled` = false pauses new appearances (one already on screen finishes). Add ?nisser to the URL to see them every few seconds.
+ */
+export function NissePeek({ enabled }: { enabled: boolean }) {
+  const [show, setShow] = useState<NisseShow | null>(null);
+  const nextAt = useRef(0);
+  const bag = useRef<number[]>([]);
+  const fast = useRef(false);
+
+  useEffect(() => {
+    fast.current = new URLSearchParams(window.location.search).has("nisser");
+    nextAt.current = Date.now() + (fast.current ? 1500 : 15_000 + Math.random() * 20_000);
+    for (const n of NISSER) new Image().src = n.src; // preload, so they don't pop in half-loaded
+  }, []);
+
+  useEffect(() => {
+    if (!enabled || show) return;
+    const id = setInterval(() => {
+      if (Date.now() < nextAt.current) return;
+      // shuffled bag: every nisse once before any repeats
+      if (bag.current.length === 0) bag.current = NISSER.map((_, i) => i).sort(() => Math.random() - 0.5);
+      const nisse = NISSER[bag.current.pop()!];
+      const side = nisse.side ?? (Math.random() < 0.5 ? "left" : "right");
+      const style: React.CSSProperties = { height: nisse.height };
+      if (nisse.move === "up") style[side] = `${(1 + Math.random() * 16).toFixed(1)}vw`;
+      setShow({ key: Date.now(), nisse, style });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [enabled, show]);
+
+  if (!show) return null;
+  const { nisse } = show;
+  return (
+    <div
+      key={show.key}
+      className={`fun-layer nisse nisse--${nisse.move}`}
+      style={show.style}
+      aria-hidden
+      onAnimationEnd={(e) => {
+        if (e.target !== e.currentTarget) return; // the looping motion inside never ends – only the entrance/exit does
+        nextAt.current = Date.now() + (fast.current ? 2500 : 35_000 + Math.random() * 45_000);
+        setShow(null);
+      }}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={nisse.src} alt="" draggable={false} className={`nisse-loop nisse-loop--${nisse.loop}`} />
     </div>
   );
 }

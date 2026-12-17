@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { RoundLabel, Star, Wordmark } from "@/components/Brand";
 import { CountryBanner } from "@/components/Flag";
 import { isCountryCode } from "@/lib/countries";
-import { Confetti, RoundWinner, Sleigh, Snowfall, Stamp, type RoundWinnerTeam } from "@/components/Fun";
+import { Confetti, NissePeek, RoundWinner, Sleigh, Snowfall, Stamp, type RoundWinnerTeam } from "@/components/Fun";
 import { ReviewCard } from "@/components/ReviewCard";
 import { Scoreboard } from "@/components/Scoreboard";
 import { TimerRing } from "@/components/TimerRing";
@@ -109,8 +109,8 @@ export function DisplayClient() {
               scoreFor={(id) => scoreFor(id, state.question_key)}
               totals={totals}
             />
-            {state.reveal_step === facitStep(state) && <Confetti seed={`facit-${state.question_key}`} />}
-            {typeof state.reveal_payload?.explanation === "string" && state.reveal_step >= facitStep(state) && (
+            {state.reveal_step === FACIT_STEP && <Confetti seed={`facit-${state.question_key}`} />}
+            {typeof state.reveal_payload?.explanation === "string" && state.reveal_step >= FACIT_STEP && (
               <div
                 className="fun-pop-late mt-[1.5vh] max-w-[84vw] self-center rounded-[1.4vmin] border-l-[0.8vmin] border-gold bg-pine-900/90 px-[3vmin] py-[1.6vmin] text-left shadow-[0_2vh_5vh_-2vh_rgba(0,0,0,0.7)]"
                 style={{ animationDelay: "900ms" }}
@@ -120,7 +120,7 @@ export function DisplayClient() {
               </div>
             )}
             {typeof state.reveal_payload?.source === "string" &&
-              state.reveal_step >= facitStep(state) && (
+              state.reveal_step >= FACIT_STEP && (
               <p className="animate-fade-up mt-[1vh] self-center text-[1.2vw] text-cream/55">Kilde: {state.reveal_payload.source}</p>
             )}
           </div>
@@ -172,6 +172,9 @@ export function DisplayClient() {
       <div key={`${state?.phase}-${state?.question_key}`} className="animate-fade-up flex min-h-0 flex-1 flex-col">
         {body}
       </div>
+
+      {/* a nisse pops up now and then – never while the answers are being revealed */}
+      <NissePeek enabled={started && !!state && state.phase !== "reveal"} />
 
       {audioBlocked && started && (
         <p className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-alarm/80 px-4 py-1 text-sm">Browseren blokerede lyden – klik på skærmen</p>
@@ -512,7 +515,7 @@ function CountdownView({
       </div>
       {Extra && <Extra q={q} compact />}
       <div className="h-[2vh]" />
-      <TeamStatus teams={teams} answers={answers} drawing={!!ui.submitOnLock} locked={state.phase === "locked"} />
+      <TeamStatus teams={teams} answers={answers} drawing={!!ui.submitOnLock?.(q)} locked={state.phase === "locked"} />
       {state.phase === "locked" && <Stamp text="Tiden er gået!" />}
     </div>
   );
@@ -520,10 +523,8 @@ function CountdownView({
 
 const countryOf = (p: Record<string, unknown>) => (isCountryCode(p.country) ? p.country : null);
 
-/** Reveal step on which the facit appears. */
-function facitStep(state: GameState) {
-  return state.answer_type === "draw" ? 1 : 2; // drawings: facit first, then the drawings
-}
+/** Reveal step on which the facit appears (every type: first the teams' answers, then the facit). */
+const FACIT_STEP = 2;
 
 /** Standings; after the last question of a round the round winner is celebrated first. */
 function ScoreboardView({ state, teams, scores, sound }: { state: GameState; teams: Team[]; scores: Score[]; sound: boolean }) {

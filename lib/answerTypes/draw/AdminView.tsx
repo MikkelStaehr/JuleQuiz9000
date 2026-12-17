@@ -7,48 +7,56 @@ import { publicImageUrl } from "@/lib/supabase/browser";
 import { signed, teamColor, type Team } from "@/lib/types";
 import type { ClosestJudgment, ManualJudgment, PartsJudgment } from "../types";
 import type { AdminViewProps } from "../ui";
-import { drawPath } from "./score";
+import { closestRead, drawAnswered, drawPath, drawText, manualPoints, needsReading } from "./score";
 
 /**
- * Every drawing (after lock) with judging controls per scoring mode:
- * closest – type the value read off the drawing (or mark "ugyldig"); ranking is computed when all are read.
- * manual-parts – ✓/✗ per part.  manual – 0/1/2.
+ * Every answer (typed text, or a drawing after lock) with judging controls per scoring mode:
+ * closest – typed numbers are read automatically; type the value yourself (or mark "ugyldig") where that fails.
+ * manual-parts – ✓/✗ per part.  manual – 0/1/2 (a typed answer that matches the facit is pre-scored "auto").
  */
 export default function DrawAdminView({ q, teams, answers, scoreFor, onJudge, pending }: AdminViewProps) {
   const [zoom, setZoom] = useState<{ src: string; alt: string } | null>(null);
   const entries = teams.flatMap((t) => {
     const a = answers.find((x) => x.team_id === t.id);
-    const path = drawPath(a?.value);
-    return a && path ? [{ team: t, a, path }] : [];
+    return a && drawAnswered(a.value) ? [{ team: t, a, text: drawText(a.value), path: drawPath(a.value) }] : [];
   });
   const missing = teams.filter((t) => !entries.some((e) => e.team.id === t.id));
 
   if (entries.length === 0)
-    return <p className="text-sm text-cream/50">Tegningerne kommer, når tiden er gået (de uploades ved lås).</p>;
+    return <p className="text-sm text-cream/50">{q.drawing ? "Tegningerne kommer, når tiden er gået (de uploades ved lås)." : "Ingen svar endnu."}</p>;
 
-  const judgedCount = entries.filter((e) => {
-    const j = (e.a.judgment ?? {}) as ClosestJudgment;
-    return j.invalid || typeof j.read === "number";
-  }).length;
+  const readCount = entries.filter((e) => !needsReading(e.a.value, (e.a.judgment ?? {}) as ClosestJudgment)).length;
 
   return (
     <div className="space-y-3">
       {q.scoring === "closest" && (
-        <p className={`rounded-lg px-3 py-2 text-xs ${judgedCount === entries.length ? "bg-emerald-400/15 text-emerald-200" : "bg-gold/10 text-gold-soft"}`}>
-          Aflæst {judgedCount}/{entries.length}
-          {judgedCount === entries.length ? " – point er beregnet (tættest på facit)." : " – point beregnes, når alle tegninger er aflæst eller markeret ugyldige."}
+        <p className={`rounded-lg px-3 py-2 text-xs ${readCount === entries.length ? "bg-emerald-400/15 text-emerald-200" : "bg-gold/10 text-gold-soft"}`}>
+          Aflæst {readCount}/{entries.length}
+          {readCount === entries.length ? " – point er beregnet (tættest på facit)." : " – skriv tallet ind for de svar, der ikke kunne aflæses (eller markér dem ugyldige)."}
+        </p>
+      )}
+      {q.scoring === "manual" && !q.drawing && (
+        <p className="rounded-lg bg-gold/10 px-3 py-2 text-xs text-gold-soft">
+          Svar, der matcher facit, får automatisk point (“auto”). Tjek resten, og ret hvor det er nødvendigt.
         </p>
       )}
       <div className="grid grid-cols-2 gap-3">
-        {entries.map(({ team, a, path }) => {
-          const src = publicImageUrl(path, a.submitted_at);
+        {entries.map(({ team, a, text, path }) => {
           const s = scoreFor(team.id);
           return (
             <div key={team.id} className="overflow-hidden rounded-xl bg-pine-950/60 ring-1 ring-gold/15">
-              <button onClick={() => setZoom({ src, alt: `Tegning fra ${team.name}` })} className="block w-full bg-white" aria-label="Forstør">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={src} alt="" className="aspect-[10/7] w-full object-contain" />
-              </button>
+              {path ? (
+                <button
+                  onClick={() => setZoom({ src: publicImageUrl(path, a.submitted_at), alt: `Tegning fra ${team.name}` })}
+                  className="block w-full bg-white"
+                  aria-label="Forstør"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={publicImageUrl(path, a.submitted_at)} alt="" className="aspect-[10/7] w-full object-contain" />
+                </button>
+              ) : (
+                <p className="break-words border-b border-gold/10 bg-pine-900/60 px-3 py-3 text-center text-lg font-bold leading-snug">{text}</p>
+              )}
               <div className="space-y-2 p-2">
                 <div className="flex items-center gap-2 text-sm">
                   <span className="h-2.5 w-2.5 rounded-full" style={{ background: teamColor(team.slot) }} />
@@ -56,7 +64,15 @@ export default function DrawAdminView({ q, teams, answers, scoreFor, onJudge, pe
                   {s && <span className="tabular text-xs font-bold text-gold">{signed(s.points)} p</span>}
                 </div>
                 {q.scoring === "closest" && (
-                  <ClosestControls key={`${team.id}-${JSON.stringify(a.judgment ?? {})}`} team={team} judgment={(a.judgment ?? {}) as ClosestJudgment} unit={q.unit} onJudge={onJudge} pending={pending} />
+                  <ClosestControls
+                    key={`${team.id}-${JSON.stringify(a.judgment ?? {})}`}
+                    team={team}
+                    judgment={(a.judgment ?? {}) as ClosestJudgment}
+                    autoRead={text ? closestRead(a.value, {}) : null}
+                    unit={q.unit}
+                    onJudge={onJudge}
+                    pending={pending}
+                  />
                 )}
                 {q.scoring === "manual-parts" && (
                   <div className="space-y-1">
@@ -81,24 +97,43 @@ export default function DrawAdminView({ q, teams, answers, scoreFor, onJudge, pe
                   </div>
                 )}
                 {q.scoring === "manual" && (
-                  <div className="flex gap-1.5">
-                    {q.manualPoints.map((p) => {
-                      const on = ((a.judgment ?? {}) as ManualJudgment).points === p;
-                      return (
-                        <button key={p} disabled={pending} onClick={() => onJudge?.(team.id, { points: p })} className={`h-9 flex-1 rounded-lg text-sm font-bold ${on ? "bg-gold text-ink" : "border border-gold/30 text-gold-soft hover:border-gold/60"}`}>
-                          {p}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <ManualControls
+                    points={q.manualPoints}
+                    current={manualPoints(q, a.value, (a.judgment ?? {}) as ManualJudgment)}
+                    onPick={(p) => onJudge?.(team.id, { points: p })}
+                    pending={pending}
+                  />
                 )}
               </div>
             </div>
           );
         })}
       </div>
-      {missing.length > 0 && <p className="text-xs text-cream/40">Ingen tegning: {missing.map((t) => t.name).join(", ")}</p>}
+      {missing.length > 0 && <p className="text-xs text-cream/40">Intet svar: {missing.map((t) => t.name).join(", ")}</p>}
       {zoom && <ZoomImage src={zoom.src} alt={zoom.alt} onClose={() => setZoom(null)} />}
+    </div>
+  );
+}
+
+function ManualControls({ points, current, onPick, pending }: { points: number[]; current: { points: number; auto: boolean }; onPick(p: number): void; pending: boolean }) {
+  return (
+    <div className="flex items-center gap-1.5">
+      {points.map((p) => {
+        const on = current.points === p;
+        return (
+          <button
+            key={p}
+            disabled={pending}
+            onClick={() => onPick(p)}
+            className={`h-9 flex-1 rounded-lg text-sm font-bold ${
+              on ? (current.auto ? "border-2 border-dashed border-gold bg-gold/25 text-gold-soft" : "bg-gold text-ink") : "border border-gold/30 text-gold-soft hover:border-gold/60"
+            }`}
+          >
+            {p}
+          </button>
+        );
+      })}
+      {current.auto && <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wider text-gold/70">auto</span>}
     </div>
   );
 }
@@ -106,12 +141,15 @@ export default function DrawAdminView({ q, teams, answers, scoreFor, onJudge, pe
 function ClosestControls({
   team,
   judgment,
+  autoRead,
   unit,
   onJudge,
   pending,
 }: {
   team: Team;
   judgment: ClosestJudgment;
+  /** the number read automatically from a typed answer */
+  autoRead: number | null;
   unit: string;
   onJudge: AdminViewProps["onJudge"];
   pending: boolean;
@@ -119,7 +157,7 @@ function ClosestControls({
   const [text, setText] = useState(typeof judgment.read === "number" ? formatDa(judgment.read) : "");
   const commit = () => {
     const n = formatDanishInput(text).n;
-    if (n !== judgment.read) onJudge?.(team.id, { read: n, invalid: false });
+    if (n !== (judgment.read ?? null)) onJudge?.(team.id, { read: n, invalid: false });
   };
   return (
     <div className="flex items-center gap-1.5">
@@ -127,7 +165,7 @@ function ClosestControls({
         <input
           value={text}
           inputMode="decimal"
-          placeholder="Aflæst værdi"
+          placeholder={autoRead !== null ? `${formatDa(autoRead)} (auto)` : "Aflæst værdi"}
           aria-label={`Aflæst værdi for ${team.name}`}
           disabled={judgment.invalid}
           onChange={(e) => setText(formatDanishInput(e.target.value).text)}
@@ -140,7 +178,7 @@ function ClosestControls({
             if (next) next.focus();
             else e.currentTarget.blur();
           }}
-          className="tabular min-w-0 flex-1 bg-transparent text-right text-sm font-semibold outline-none"
+          className="tabular min-w-0 flex-1 bg-transparent text-right text-sm font-semibold outline-none placeholder:font-normal placeholder:text-gold/60"
         />
         {unit && <span className="text-xs text-gold">{unit}</span>}
       </label>

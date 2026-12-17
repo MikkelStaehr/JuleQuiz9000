@@ -298,6 +298,7 @@ function AnswerArea({
 }) {
   const q = publicQuestion(state);
   const ui = REGISTRY[q.answerType];
+  const submitOnLock = !!ui.submitOnLock?.(q); // a drawing: handed in (uploaded) at lock
   const storeKey = answerKey(session.teamId, q.key);
   const canvas = useRef<DrawingCanvasHandle>(null);
 
@@ -408,12 +409,13 @@ function AnswerArea({
     setError(null);
     try {
       let ok = false;
-      if (ui.submitOnLock) ok = await uploadDrawing(true);
+      if (submitOnLock) ok = await uploadDrawing(true);
       else {
         if (debounce.current) clearTimeout(debounce.current);
         const { value, wager } = latest.current;
-        if (value === null || value === undefined) {
-          setError("Vælg et svar først");
+        const blankText = typeof (value as { text?: unknown } | null)?.text === "string" && !(value as { text: string }).text.trim();
+        if (value === null || value === undefined || blankText) {
+          setError(blankText ? "Skriv et svar først" : "Vælg et svar først");
         } else {
           setStatus("saving");
           const { error: err } = await getSupabase().rpc("lock_answer", { p_team: session.teamId, p_value: value, p_wager: wager });
@@ -445,11 +447,11 @@ function AnswerArea({
     if (locked) return; // already handed in
     if (debounce.current) clearTimeout(debounce.current);
     const id = setTimeout(() => {
-      if (ui.submitOnLock) uploadDrawing();
+      if (submitOnLock) uploadDrawing();
       else if (dirty.current) save();
     }, 0);
     return () => clearTimeout(id);
-  }, [timeUp, locked, ui.submitOnLock, uploadDrawing, save]);
+  }, [timeUp, locked, submitOnLock, uploadDrawing, save]);
 
   const Input = ui.PlayInput;
   const banner =
@@ -459,7 +461,7 @@ function AnswerArea({
         ? "Låst 🔒 – venter på de andre"
         : timeUp
         ? status === "saving"
-          ? ui.submitOnLock
+          ? submitOnLock
             ? "Sender tegningen…"
             : "Gemmer…"
           : status === "empty"
@@ -495,7 +497,7 @@ function AnswerArea({
           disabled={disabled}
           color={color}
           canvasRef={canvas}
-          persistKey={ui.submitOnLock ? `${session.teamId}:${q.key}` : null}
+          persistKey={submitOnLock ? `${session.teamId}:${q.key}` : null}
         />
         {banner && (
           <div className="pointer-events-none absolute inset-x-0 top-1/2 z-[600] -translate-y-1/2 text-center">
@@ -507,14 +509,14 @@ function AnswerArea({
         {status === "error" ? (
           <>
             <span className="text-[#ffb4b6]">{error}</span>
-            <button className="btn btn-ghost" onClick={() => (ui.submitOnLock ? uploadDrawing() : save())} disabled={locked}>
+            <button className="btn btn-ghost" onClick={() => (submitOnLock ? uploadDrawing() : save())} disabled={locked}>
               Prøv igen
             </button>
           </>
         ) : locked && !timeUp ? (
           <span className="font-semibold text-gold">Jeres svar er låst 🔒</span>
         ) : !timeUp && state.phase === "countdown" ? (
-          ui.submitOnLock ? (
+          submitOnLock ? (
             <span className="text-cream/50">Tegningen afleveres automatisk, når tiden er gået</span>
           ) : status === "saving" ? (
             <span className="text-cream/60">Gemmer…</span>
@@ -525,8 +527,8 @@ function AnswerArea({
           )
         ) : null}
       </div>
-      {state.phase === "countdown" && !timeUp && !locked && (ui.submitOnLock || local.value !== null) && (
-        <LockButton busy={locking} onLock={lockAnswer} drawing={!!ui.submitOnLock} />
+      {state.phase === "countdown" && !timeUp && !locked && (submitOnLock || local.value !== null) && (
+        <LockButton busy={locking} onLock={lockAnswer} drawing={submitOnLock} />
       )}
     </div>
   );

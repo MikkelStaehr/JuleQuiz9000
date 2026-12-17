@@ -47,6 +47,8 @@ export interface Question {
   /** Other quiz.json fields (mapStart …) */
   extra: Record<string, unknown>;
   // ── round settings ──
+  /** "draw" rounds (fritekst): the teams write their answer – unless round.input = "draw", then they draw it on a canvas. */
+  drawing: boolean;
   scoring: DrawScoring | null;
   unit: string;
   parts: string[];
@@ -93,7 +95,8 @@ export interface PublicQuestion {
 }
 
 // ── value / judgment shapes ──
-export interface DrawValue { path: string }
+/** draw (fritekst): typed text – or the uploaded drawing when the round is input: "draw" */
+export type DrawValue = { text: string } | { path: string };
 export interface GeoValue { lat: number; lng: number }
 export interface TrueFalseValue { choice: boolean }
 export interface ChoiceValue { choice: number }

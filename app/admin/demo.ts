@@ -93,6 +93,7 @@ export function demoAnswer(q: Question, skill: number): DemoAnswer {
       } else {
         text = Math.random() < 0.35 + skill * 0.4 ? String(q.answer) : pick(WRONG);
       }
+      if (!q.drawing) return { value: { text: text.replace(/\n/g, " · ") }, wager: null };
       return { value: null, wager: null, png: handwrittenPng(text) };
     }
     case "geo": {

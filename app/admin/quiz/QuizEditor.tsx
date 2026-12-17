@@ -47,6 +47,8 @@ interface RawRound {
   pointMultiplier?: number;
   /** Practice round: usually right before the round it rehearses, points never count */
   practice?: boolean;
+  /** draw (fritekst): "draw" = the teams draw the answer on a canvas instead of typing it */
+  input?: "draw";
   /** choice: the options carry a year (shown with the facit) instead of a flag – editor only */
   optionYears?: boolean;
   defaultTimerSeconds?: number;
@@ -58,11 +60,11 @@ interface RawRound {
   [extra: string]: unknown;
 }
 
-const TYPE_LABEL: Record<AnswerType, string> = { draw: "Tegning", geo: "Kort (hvor er vi?)", "true-false": "Sandt / falsk", choice: "Svarmuligheder (A–D)" };
+const TYPE_LABEL: Record<AnswerType, string> = { draw: "Fritekst (holdene skriver svaret)", geo: "Kort (hvor er vi?)", "true-false": "Sandt / falsk", choice: "Svarmuligheder (A–D)" };
 const SCORING_LABEL: Record<Scoring, string> = {
-  closest: "Tættest på (quizmaster aflæser tallet)",
+  closest: "Tættest på (tallet i svaret aflæses automatisk)",
   "manual-parts": "Pr. del (✓/✗ pr. del, fx Sang + Kunstner)",
-  manual: "Manuelt (0/1/2)",
+  manual: "Manuelt (0/1/2 – svar der matcher facit får point automatisk)",
 };
 const LABEL_PRESETS = [
   { true: "SANDT", false: "FALSK" },
@@ -468,6 +470,7 @@ function RoundSettings({
                 <input className={input} defaultValue={(round.manualPoints ?? [0, 1, 2]).join(", ")} onBlur={(e) => onChange({ manualPoints: numList(e.target.value) })} />
               </Field>
             )}
+            <Toggle label="Lad holdene tegne svaret i stedet for at skrive det" checked={round.input === "draw"} onChange={(v) => onChange({ input: v ? "draw" : undefined })} />
             <Field label="Vis som anmeldelse" hint="Spørgsmålsteksten vises som en anmeldelse med navn, stjerner og dato">
               <select
                 className={input}
@@ -762,7 +765,7 @@ function AnswerField({ round, q, onChange }: { round: RawRound; q: RawQuestion; 
     );
   }
   return (
-    <Field label="Facit (vises ved reveal)" hint={round.scoring === "manual-parts" ? `Fx: Titel · Kunstner (dele: ${(round.parts ?? []).join(", ")})` : undefined}>
+    <Field label="Facit (vises ved reveal)" hint={round.scoring === "manual-parts" ? `Fx: Titel · Kunstner (dele: ${(round.parts ?? []).join(", ")})` : "Svar, der matcher, får point automatisk. Flere godkendte svar adskilles med /, fx Chi / Kristus"}>
       <input className={input} value={typeof q.answer === "string" ? q.answer : ""} onChange={(e) => onChange({ answer: e.target.value })} />
     </Field>
   );

@@ -232,45 +232,123 @@ body {
   100% { opacity: 0.2; transform: translate3d(var(--drift), 110vh, 0); }
 }
 
-/* Santa's sleigh */
+/* Santa's sleigh (components/Fun.tsx → Sleigh): flies across in a gentle arc */
 .fun-sleigh {
   position: absolute;
   left: 0;
   top: 2vh;
-  transform: translate3d(-60vw, 0, 0);
-  animation: fun-fly 8s linear both;
+  transform: translate3d(-45vw, 4vh, 0);
+  animation: fun-fly 9s linear both;
 }
 .fun-sleigh--rtl { animation-name: fun-fly-rtl; }
-.fun-sleigh--rtl .fun-mirror { transform: none; }
 @keyframes fun-fly {
-  from { transform: translate3d(-60vw, 4vh, 0) rotate(-4deg); }
-  to { transform: translate3d(140vw, -3vh, 0) rotate(-4deg); }
+  0% { transform: translate3d(-45vw, 4vh, 0) rotate(-2deg); }
+  50% { transform: translate3d(32vw, -1vh, 0) rotate(-5deg); }
+  100% { transform: translate3d(110vw, 1vh, 0) rotate(-2deg); }
 }
 @keyframes fun-fly-rtl {
-  from { transform: translate3d(140vw, 3vh, 0) scaleX(-1); }
-  to { transform: translate3d(-60vw, -2vh, 0) scaleX(-1); }
+  0% { transform: translate3d(110vw, 4vh, 0) scaleX(-1) rotate(-2deg); }
+  50% { transform: translate3d(32vw, -1vh, 0) scaleX(-1) rotate(-5deg); }
+  100% { transform: translate3d(-45vw, 1vh, 0) scaleX(-1) rotate(-2deg); }
 }
-.fun-sleigh-bob { animation: fun-bob 0.9s var(--ease-in-out-strong) infinite alternate; }
+.fun-sleigh-bob { animation: fun-bob 1.3s var(--ease-in-out-strong) infinite alternate; }
 @keyframes fun-bob {
   from { transform: translateY(0); }
   to { transform: translateY(-2.2vh); }
 }
-.fun-mirror { display: inline-block; transform: scaleX(-1); }
-.fun-rein { animation: fun-gallop 0.45s ease-in-out infinite alternate; }
-@keyframes fun-gallop {
-  from { transform: scaleX(-1) translateY(0) rotate(0); }
-  to { transform: scaleX(-1) translateY(-1vh) rotate(-6deg); }
+/* the sleigh rocks, the reindeer gallop (out of step with each other) */
+.fun-sleigh-rock { transform-origin: 25% 85%; animation: fun-rock 0.9s ease-in-out infinite alternate; }
+@keyframes fun-rock {
+  from { transform: rotate(-1.2deg); }
+  to { transform: rotate(1.4deg) translateY(-1%); }
 }
-.fun-nose {
+.fun-gallop { transform-origin: 65% 60%; animation: fun-gallop 0.42s ease-in-out infinite alternate; }
+.fun-gallop--late { transform-origin: 88% 55%; animation-delay: -0.21s; }
+@keyframes fun-gallop {
+  from { transform: translateY(1.5%) rotate(1.5deg); }
+  to { transform: translateY(-3.5%) rotate(-2.5deg); }
+}
+/* gold dust trailing from the back of the sleigh */
+.fun-sleigh-dust {
   position: absolute;
-  width: 1.1vmin;
-  height: 1.1vmin;
-  margin-left: -6.2vmin;
-  margin-top: 2.1vmin;
+  left: 4%;
+  width: 0.9vmin;
+  height: 0.9vmin;
   border-radius: 50%;
-  background: #ff3b3b;
-  box-shadow: 0 0 1.6vmin #ff3b3b;
-  animation: fun-blink 0.6s ease-in-out infinite alternate;
+  background: #ffe9a8;
+  box-shadow: 0 0 1.4vmin 0.3vmin rgba(255, 214, 120, 0.85);
+  opacity: 0;
+  animation: fun-dust 1.3s linear infinite;
+}
+@keyframes fun-dust {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) scale(1.2); }
+  12% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(-14vw, var(--dy, 0), 0) scale(0.2); }
+}
+
+/* Nisser popping up on the big screen (components/Fun.tsx → NissePeek). The wrapper enters and leaves, the image loops. */
+.nisse { position: fixed; bottom: 0; z-index: 1300; pointer-events: none; }
+.nisse img { display: block; height: 100%; width: auto; max-width: none; }
+.nisse--up { animation: nisse-up 6.5s both; }
+@keyframes nisse-up {
+  0% { transform: translateY(105%); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1.25); }
+  14% { transform: translateY(0); }
+  84% { transform: translateY(0); animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.4); }
+  88% { transform: translateY(-4%); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5); }
+  100% { transform: translateY(105%); }
+}
+.nisse--side { left: 0; bottom: -2vh; transform-origin: 0% 100%; animation: nisse-side 7s both; }
+@keyframes nisse-side {
+  0% { transform: translateX(-102%) rotate(10deg); animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1.1); }
+  16% { transform: translateX(-14%) rotate(-1deg); }
+  22% { transform: translateX(-18%) rotate(0deg); }
+  70% { transform: translateX(-18%) rotate(0deg); }
+  74% { transform: translateX(-8%) rotate(-3deg); animation-timing-function: ease-in; } /* one more look … */
+  84% { transform: translateX(-12%) rotate(0deg); animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.4); }
+  100% { transform: translateX(-102%) rotate(10deg); }
+}
+.nisse--walk { left: 0; bottom: -1vh; animation: nisse-walk 12s linear both; }
+@keyframes nisse-walk {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100vw); }
+}
+
+.nisse-loop { transform-origin: 50% 100%; }
+.nisse-loop--dance { animation: nisse-dance 0.5s ease-in-out infinite alternate; }
+@keyframes nisse-dance {
+  from { transform: rotate(-6deg) translateY(0); }
+  to { transform: rotate(6deg) translateY(-3%); }
+}
+.nisse-loop--chomp { animation: nisse-chomp 0.32s ease-in-out infinite alternate; }
+@keyframes nisse-chomp {
+  from { transform: scale(1, 1); }
+  to { transform: scale(1.03, 0.96); }
+}
+.nisse-loop--sway { animation: nisse-sway 1.1s ease-in-out infinite alternate; }
+@keyframes nisse-sway {
+  from { transform: rotate(-4deg); }
+  to { transform: rotate(4deg); }
+}
+.nisse-loop--step { animation: nisse-step 0.42s ease-in-out infinite alternate; }
+@keyframes nisse-step {
+  from { transform: rotate(-3deg) translateY(0); }
+  to { transform: rotate(3deg) translateY(-4%); }
+}
+.nisse-loop--grumpy { transform-origin: 30% 100%; animation: nisse-grumpy 1.8s ease-in-out infinite alternate; }
+@keyframes nisse-grumpy {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(-2.5deg); }
+}
+.nisse-loop--thumbs { transform-origin: 20% 100%; animation: nisse-thumbs 0.9s ease-in-out infinite alternate; }
+@keyframes nisse-thumbs {
+  from { transform: rotate(0deg) translateY(0); }
+  to { transform: rotate(-2deg) translateY(-3%); }
+}
+/* the king of Errindlev: a long, heavy sigh */
+.nisse-loop--sigh { animation: nisse-sigh 2.2s ease-in-out infinite alternate; }
+@keyframes nisse-sigh {
+  from { transform: scale(1, 1) rotate(0deg); }
+  to { transform: scale(1.02, 0.965) rotate(1.5deg); }
 }
 @keyframes fun-blink {
   from { opacity: 0.45; }
@@ -366,7 +444,7 @@ body {
 /* Fewer and gentler for people who asked for reduced motion: no particles, no flying, no shaking */
 @media (prefers-reduced-motion: reduce) {
   .fun-layer { display: none; }
-  .fun-wobble, .fun-shake, .fun-hop, .fun-nope, .fun-rank-up, .fun-sleigh-bob, .fun-rein, .fun-flag-wave { animation: none; }
+  .fun-wobble, .fun-shake, .fun-hop, .fun-nope, .fun-rank-up, .fun-sleigh-bob, .fun-sleigh-rock, .fun-gallop, .fun-sleigh-dust, .nisse-loop, .fun-flag-wave { animation: none; }
   .fun-stamp, .fun-crown, .fun-crown-big, .fun-winner-name, .fun-drop-in, .fun-pop-late { animation: fade-in 300ms ease both; transform: none; }
 }
 
