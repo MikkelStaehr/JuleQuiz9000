@@ -1,5 +1,5 @@
 // Per-type metadata shared by server (quiz loader, actions) and client (play/display/admin). Pure.
-import { choiceOptions, LETTERS, MAX_OPTIONS, MIN_OPTIONS, optionLabel } from "./choice/score.ts";
+import { choiceOptions, formatYear, LETTERS, MAX_OPTIONS, MIN_OPTIONS, optionLabel, publicOptions } from "./choice/score.ts";
 import type { AnswerTypeId, Question, TrueFalseLabels } from "./types.ts";
 
 export interface TypeMeta {
@@ -90,12 +90,17 @@ export const META: Record<AnswerTypeId, TypeMeta> = {
       opts.forEach((o, i) => {
         if (!o.text && !o.country) throw new Error(`svarmulighed ${LETTERS[i]} mangler tekst eller land`);
         if (o.text.length > 80) throw new Error(`svarmulighed ${LETTERS[i]} er for lang (maks 80 tegn)`);
+        const raw = (q.extra.options as { year?: unknown }[])[i]?.year;
+        if (raw !== undefined && raw !== null && o.year === null) throw new Error(`svarmulighed ${LETTERS[i]}: årstal skal være et helt tal, fx 1984`);
       });
       if (!Number.isInteger(q.answer) || (q.answer as number) < 0 || (q.answer as number) >= opts.length)
         throw new Error("answer skal pege på en af svarmulighederne (0 = A, 1 = B …)");
     },
-    publicPayload: (q) => ({ options: choiceOptions(q.extra.options) }),
+    publicPayload: (q) => ({ options: publicOptions(q.extra.options) }),
     revealPayload: (q) => ({ answer: q.answer, options: choiceOptions(q.extra.options), revealMediaUrl: q.revealMediaUrl }),
-    answerText: (q) => `${LETTERS[q.answer as number]}: ${optionLabel(choiceOptions(q.extra.options)[q.answer as number])}`,
+    answerText: (q) => {
+      const o = choiceOptions(q.extra.options)[q.answer as number];
+      return `${LETTERS[q.answer as number]}: ${optionLabel(o)}${o?.year != null ? ` (${formatYear(o.year)})` : ""}`;
+    },
   },
 };

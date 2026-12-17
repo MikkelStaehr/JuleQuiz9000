@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { META } from "../meta.ts";
 import { scoreQuestion } from "../scoring.ts";
 import { byTeam, makeQuestion } from "../testing.ts";
-import { choiceOptions, optionLabel, scoreChoice } from "./score.ts";
+import { choiceOptions, optionLabel, publicOptions, scoreChoice } from "./score.ts";
 
 const OPTIONS = [{ text: "Japan", country: "JP" }, { text: "USA" }, { text: "", country: "AU" }, { text: "Brasilien" }];
 
@@ -51,4 +51,18 @@ test("choice: the public payload never contains the facit", () => {
   const p = META.choice.publicPayload(makeQuestion("choice", 2, { extra: { options: OPTIONS } }));
   assert.equal("answer" in p, false);
   assert.equal((p.options as unknown[]).length, 4);
+});
+
+test("years: parsed, hidden from the teams, shown in the facit", () => {
+  const options = [{ text: "Nissebanden", year: 1984 }, { text: "The Julekalender", year: 1991 }];
+  assert.deepEqual(choiceOptions(options).map((o) => o.year), [1984, 1991]);
+  assert.deepEqual(choiceOptions([{ text: "x", year: "1984" }, { text: "y", year: 19.5 }]).map((o) => o.year), [null, null]);
+  assert.ok(publicOptions(options).every((o) => !("year" in o)));
+
+  const q = makeQuestion("choice", 0, { extra: { options } });
+  META.choice.validate(q);
+  assert.ok((META.choice.publicPayload(q).options as object[]).every((o) => !("year" in o)), "public payload must not leak the years");
+  assert.deepEqual((META.choice.revealPayload(q).options as { year: number }[]).map((o) => o.year), [1984, 1991]);
+  assert.equal(META.choice.answerText(q), "A: Nissebanden (1984)");
+  assert.throws(() => META.choice.validate(makeQuestion("choice", 0, { extra: { options: [{ text: "a", year: "84" }, { text: "b" }] } })), /årstal/);
 });

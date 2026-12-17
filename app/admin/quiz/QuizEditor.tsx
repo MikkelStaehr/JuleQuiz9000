@@ -47,6 +47,8 @@ interface RawRound {
   pointMultiplier?: number;
   /** Practice round: usually right before the round it rehearses, points never count */
   practice?: boolean;
+  /** choice: the options carry a year (shown with the facit) instead of a flag – editor only */
+  optionYears?: boolean;
   defaultTimerSeconds?: number;
   pointsByRank?: number[];
   pointsCorrect?: number;
@@ -74,6 +76,8 @@ const newKey = () => `q-${Math.random().toString(36).slice(2, 8)}`;
 interface RawOption {
   text: string;
   country?: string | null;
+  /** shown with the facit (“Hvad kom først?”) */
+  year?: number | null;
 }
 const LETTERS = ["A", "B", "C", "D"];
 const blankOptions = (): RawOption[] => [{ text: "" }, { text: "" }, { text: "" }, { text: "" }];
@@ -509,9 +513,12 @@ function RoundSettings({
         )}
 
         {round.answerType === "choice" && (
-          <Field label="Point for rigtigt svar" hint="Forkert eller intet svar = 0">
-            <NumberInput value={round.pointsCorrect ?? 1} onChange={(n) => onChange({ pointsCorrect: n ?? 1 })} integer />
-          </Field>
+          <>
+            <Field label="Point for rigtigt svar" hint="Forkert eller intet svar = 0">
+              <NumberInput value={round.pointsCorrect ?? 1} onChange={(n) => onChange({ pointsCorrect: n ?? 1 })} integer />
+            </Field>
+            <Toggle label="Årstal på svarene (i stedet for flag)" checked={round.optionYears === true} onChange={(v) => onChange({ optionYears: v || undefined })} />
+          </>
         )}
       </div>
     </div>
@@ -735,7 +742,7 @@ function AnswerField({ round, q, onChange }: { round: RawRound; q: RawQuestion; 
     );
   }
   if (round.answerType === "geo") return <GeoAnswer q={q} onChange={onChange} />;
-  if (round.answerType === "choice") return <ChoiceAnswer q={q} onChange={onChange} />;
+  if (round.answerType === "choice") return <ChoiceAnswer q={q} years={round.optionYears === true} onChange={onChange} />;
   if (round.scoring === "closest") {
     const unit = typeof q.unit === "string" ? q.unit : (round.unit ?? "");
     return (
@@ -855,14 +862,21 @@ function findCountry(v: string) {
 }
 
 /** choice: 2–4 options (text and/or a country with its flag); click the letter to mark the right one. */
-function ChoiceAnswer({ q, onChange }: { q: RawQuestion; onChange: (patch: Partial<RawQuestion>) => void }) {
+function ChoiceAnswer({ q, years, onChange }: { q: RawQuestion; years: boolean; onChange: (patch: Partial<RawQuestion>) => void }) {
   const options = optionsOf(q);
   const answer = typeof q.answer === "number" ? q.answer : 0;
   const set = (i: number, patch: Partial<RawOption>) => onChange({ options: options.map((o, k) => (k === i ? { ...o, ...patch } : o)) });
   const remove = (i: number) =>
     onChange({ options: options.filter((_, k) => k !== i), answer: answer === i ? 0 : answer > i ? answer - 1 : answer });
   return (
-    <Field label="Svarmuligheder" hint="Klik på bogstavet ved det rigtige svar. Et land giver et flag ved svaret – teksten kan stå tom, så bruges landets navn.">
+    <Field
+      label="Svarmuligheder"
+      hint={
+        years
+          ? "Klik på bogstavet ved det rigtige svar. Årstallene vises først på storskærmen, når facit afsløres."
+          : "Klik på bogstavet ved det rigtige svar. Et land giver et flag ved svaret – teksten kan stå tom, så bruges landets navn."
+      }
+    >
       <div className="space-y-2">
         {options.map((o, i) => (
           <div key={i} className="flex items-center gap-2">
@@ -875,12 +889,19 @@ function ChoiceAnswer({ q, onChange }: { q: RawQuestion; onChange: (patch: Parti
               {answer === i ? "✓" : LETTERS[i]}
             </button>
             <input className={`${input} min-w-0 flex-1`} value={o.text} maxLength={80} placeholder={`Svar ${LETTERS[i]}`} onChange={(e) => set(i, { text: e.target.value })} />
-            <OptionCountry key={o.country ?? ""} value={o.country ?? null} onChange={(c) => set(i, { country: c ?? undefined })} />
+            {years ? (
+              <div className="w-28 shrink-0" title="Årstal – vises sammen med facit">
+                <NumberInput key={`y${i}`} value={o.year ?? null} onChange={(n) => set(i, { year: n ?? undefined })} integer placeholder="Årstal" />
+              </div>
+            ) : (
+              <OptionCountry key={o.country ?? ""} value={o.country ?? null} onChange={(c) => set(i, { country: c ?? undefined })} />
+            )}
             <IconBtn label="Fjern svarmulighed" disabled={options.length <= 2} onClick={() => remove(i)}>
               ✕
             </IconBtn>
           </div>
         ))}
+        {years && <EarliestHint options={options} answer={answer} />}
         {options.length < 4 && (
           <button type="button" className="btn btn-ghost px-3 py-1.5 text-xs" onClick={() => onChange({ options: [...options, { text: "" }] })}>
             + Svarmulighed
@@ -888,6 +909,18 @@ function ChoiceAnswer({ q, onChange }: { q: RawQuestion; onChange: (patch: Parti
         )}
       </div>
     </Field>
+  );
+}
+
+/** “Hvad kom først?”: says which option is the earliest – and warns if another one is marked as right. */
+function EarliestHint({ options, answer }: { options: RawOption[]; answer: number }) {
+  const dated = options.map((o, i) => ({ i, y: o.year })).filter((x): x is { i: number; y: number } => typeof x.y === "number");
+  if (dated.length < options.length) return <p className="text-xs text-cream/50">Udfyld årstal på alle svar.</p>;
+  const first = dated.reduce((a, b) => (b.y < a.y ? b : a));
+  return first.i === answer ? (
+    <p className="text-xs text-emerald-300">✓ {LETTERS[first.i]} er tidligst ({first.y}) og markeret som rigtigt.</p>
+  ) : (
+    <p className="text-xs text-[#ffb4b6]">Tidligst er {LETTERS[first.i]} ({first.y}) – men {LETTERS[answer]} er markeret som rigtigt.</p>
   );
 }
 

@@ -97,8 +97,8 @@ export interface DrawValue { path: string }
 export interface GeoValue { lat: number; lng: number }
 export interface TrueFalseValue { choice: boolean }
 export interface ChoiceValue { choice: number }
-/** choice: one answer option (text and/or a country shown with its flag) */
-export interface ChoiceOption { text: string; country?: string | null }
+/** choice: one answer option (text and/or a country shown with its flag; a year is only shown with the facit, e.g. “Hvad kom først?”) */
+export interface ChoiceOption { text: string; country?: string | null; year?: number | null }
 export interface ClosestJudgment { read?: number | null; invalid?: boolean }
 export interface PartsJudgment { parts?: (boolean | null)[] }
 export interface ManualJudgment { points?: number }
