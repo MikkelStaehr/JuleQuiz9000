@@ -267,6 +267,13 @@ export function AdminPanel({ quiz, initialGame, teamCodes }: { quiz: Question[];
           <a className="btn btn-ghost" href="/admin/quiz">✎ Rediger quiz</a>
           <a className="btn btn-ghost" href="/display" target="_blank" rel="noreferrer">Storskærm ↗</a>
           <a className="btn btn-ghost" href="/play" target="_blank" rel="noreferrer">Hold-skærm ↗</a>
+          <button
+            className="btn btn-danger"
+            disabled={pending}
+            onClick={() => window.confirm("Afslut spillet? Storskærm og hold kobles af.") && act(() => A.endGame(game.id))}
+          >
+            Afslut spil
+          </button>
           <button className="btn btn-ghost" onClick={() => A.logout()}>Log ud</button>
         </div>
       </header>
@@ -461,7 +468,7 @@ export function AdminPanel({ quiz, initialGame, teamCodes }: { quiz: Question[];
               })}
             </div>
             <details className="group">
-              <summary className="cursor-pointer select-none text-xs text-cream/50 hover:text-cream/80">Mere: hop til et bestemt spørgsmål, prøverunder, ryd svar, afslut</summary>
+              <summary className="cursor-pointer select-none text-xs text-cream/50 hover:text-cream/80">Mere: hop til et bestemt spørgsmål, prøverunder, ryd svar</summary>
               <div className="mt-3 flex flex-wrap items-center gap-3">
                 <select
                   className="field w-auto max-w-full py-2"
@@ -493,13 +500,6 @@ export function AdminPanel({ quiz, initialGame, teamCodes }: { quiz: Question[];
                   }}
                 >
                   Ryd svar for spørgsmålet
-                </button>
-                <button
-                  className="btn btn-danger ml-auto"
-                  disabled={pending}
-                  onClick={() => window.confirm("Afslut spillet? Storskærm og hold kobles af.") && act(() => A.endGame(game.id))}
-                >
-                  Afslut spil
                 </button>
               </div>
             </details>
