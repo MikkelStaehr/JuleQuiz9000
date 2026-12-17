@@ -2,7 +2,7 @@
   "rounds": [
     {
       "number": 1,
-      "title": "Prøv at tegne",
+      "title": "Prøv at skrive",
       "practice": true,
       "answerType": "draw",
       "scoring": "manual",
@@ -14,10 +14,10 @@
       "questions": [
         {
           "key": "p-tegn",
-          "text": "Tegn en snemand",
+          "text": "Hvor mange juletræer står på Københavns Rådhusplads i december?",
           "mediaType": "none",
           "mediaUrl": null,
-          "answer": "En snemand",
+          "answer": "1",
           "showTextOnPlay": true
         }
       ]
