@@ -206,7 +206,7 @@ export function AdminPanel({ quiz, initialGame, teamCodes }: { quiz: Question[];
       const tag = `${qKey}:${t.id}`;
       if (demoDone.current.has(tag)) return;
       // drawings are uploaded at lock; the others answer during the countdown
-      if (REGISTRY[q.answerType].submitOnLock && phase !== "locked") return;
+      if (q.drawing && phase !== "locked") return;
       const delay = phase === "locked" ? 300 + i * 400 : left * rand(0.15, 0.75);
       timers.push(
         setTimeout(() => {
@@ -214,7 +214,7 @@ export function AdminPanel({ quiz, initialGame, teamCodes }: { quiz: Question[];
           demoDone.current.add(tag);
           send(i, tag);
           // one team changes its answer later ("last value wins")
-          if (i === 1 && phase === "countdown" && !REGISTRY[q.answerType].submitOnLock)
+          if (i === 1 && phase === "countdown" && !q.drawing)
             timers.push(setTimeout(() => send(i, tag), left * 0.15));
         }, delay),
       );

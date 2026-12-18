@@ -17,6 +17,15 @@ Live julequiz bygget med Next.js 16 (App Router, TypeScript, Tailwind v4). Den d
 5. `npm test` kører unit tests for scoring.
 6. På Vercel skal du blot importere repoet og sætte de samme fire env-variabler. `vercel.json` fastlåser Next.js-presettet.
 
+## Flere quizzer i samme database
+
+Flere kan køre hver sin quiz med hver sine spørgsmål på ét Supabase-projekt, også samtidig:
+
+1. Kør `supabase/upgrade-instances.sql` én gang i SQL Editor.
+2. Opret et nyt Vercel-projekt fra samme repo. Brug de samme tre Supabase-variabler, et andet `ADMIN_PASSWORD` og `NEXT_PUBLIC_QUIZ_INSTANCE=chef` (små bogstaver, tal og bindestreg).
+
+Hver instans har sin egen quizfil (`quiz`-bucket: `chef/quiz.json` og `chef/history/`), sine egne spil og sit eget password. Et nyt spil afslutter kun instansens eget spil. Holdkoder er unikke på tværs af alle aktive spil. Uden variablen er instansen `main`, den oprindelige quiz.
+
 ## Flow
 
 `idle → question → countdown → locked → reveal (trinvis) → scoreboard → næste`

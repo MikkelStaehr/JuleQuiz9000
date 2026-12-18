@@ -1,15 +1,20 @@
 import "server-only";
 import seed from "@/data/quiz.json";
+import { INSTANCE, IS_MAIN } from "./instance";
 import { getAdminSupabase } from "./supabase/admin";
 
 /**
- * The quiz (incl. facit) lives in a PRIVATE Storage bucket "quiz" → quiz.json (+ history/ backups).
+ * The quiz (incl. facit) lives in a PRIVATE Storage bucket "quiz" → quiz.json (+ history/ backups) –
+ * or <instance>/quiz.json for another quiz instance (see lib/instance.ts).
  * Media for questions goes to the PUBLIC bucket "media". Both buckets are created on demand,
  * so no SQL migration is needed. data/quiz.json is only the initial seed.
  */
 const QUIZ_BUCKET = "quiz";
 const MEDIA_BUCKET = "media";
-const FILE = "quiz.json";
+/** Each quiz instance has its own folder: main → quiz.json + history/ (as always), "chef" → chef/quiz.json + chef/history/ */
+const DIR = IS_MAIN ? "" : `${INSTANCE}/`;
+const FILE_NAME = "quiz.json";
+const FILE = `${DIR}${FILE_NAME}`;
 
 let bucketsReady: Promise<void> | null = null;
 export function ensureBuckets(): Promise<void> {
@@ -41,9 +46,9 @@ export async function readQuizContent(): Promise<unknown> {
   await ensureBuckets();
   const sb = getAdminSupabase();
   // Seed ONLY if the file really doesn't exist – never overwrite the quiz because of a transient error.
-  const { data: list, error: listErr } = await sb.storage.from(QUIZ_BUCKET).list("", { search: FILE });
+  const { data: list, error: listErr } = await sb.storage.from(QUIZ_BUCKET).list(DIR.replace(/\/$/, ""), { search: FILE_NAME });
   if (listErr) throw new Error(`Kunne ikke læse quizzen: ${listErr.message}`);
-  if (!(list ?? []).some((f) => f.name === FILE)) {
+  if (!(list ?? []).some((f) => f.name === FILE_NAME)) {
     await writeQuizContent(seed, false);
     return seed;
   }
@@ -61,7 +66,7 @@ export async function writeQuizContent(content: unknown, backup = true): Promise
   if (error) throw new Error(`Kunne ikke gemme quizzen: ${error.message}`);
   if (backup) {
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    await sb.storage.from(QUIZ_BUCKET).upload(`history/${stamp}.json`, body, { contentType: "application/json" });
+    await sb.storage.from(QUIZ_BUCKET).upload(`${DIR}history/${stamp}.json`, body, { contentType: "application/json" });
   }
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { fetchActiveGame } from "./instance";
 import { getSupabase } from "./supabase/browser";
 import {
   ANSWER_COLUMNS,
@@ -14,20 +15,13 @@ import {
   type Team,
 } from "./types";
 
-/** The currently active game (newest), kept live. Used by /display and /admin. */
+/** The currently active game (newest) of this quiz instance, kept live. Used by /display and /admin. */
 export function useActiveGame() {
   const [game, setGame] = useState<Game | null>(null);
   const [loaded, setLoaded] = useState(false);
 
   const load = useCallback(async () => {
-    const { data } = await getSupabase()
-      .from("games")
-      .select("*")
-      .eq("active", true)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    setGame((data as Game) ?? null);
+    setGame(await fetchActiveGame<Game>(getSupabase()));
     setLoaded(true);
   }, []);
 

@@ -340,7 +340,7 @@ function AnswerArea({
     if (err) {
       dirty.current = true;
       setStatus("error");
-      setError(err.message);
+      setError(lockError(err.message));
     } else {
       setStatus("saved");
       setError(null);
@@ -536,6 +536,8 @@ function AnswerArea({
 
 function lockError(msg: string) {
   if (/lock_answer|function|schema cache/i.test(msg)) return "Låsning er ikke slået til endnu (databasen mangler en opdatering)";
+  // the team code was used on another phone, which took the team over (only one phone per team can answer)
+  if (/kan ikke afgives nu/i.test(msg)) return "Svaret blev ikke gemt – enten er tiden gået, eller holdet er logget ind på en anden telefon (kun én telefon pr. hold kan svare).";
   return msg;
 }
 

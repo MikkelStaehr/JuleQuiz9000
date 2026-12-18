@@ -8,6 +8,7 @@ import { META } from "@/lib/answerTypes/meta";
 import { scoreQuestion } from "@/lib/answerTypes/scoring";
 import { drawJudgingComplete, drawText } from "@/lib/answerTypes/draw/score";
 import type { Question, ScoreAnswer, ScoreResult } from "@/lib/answerTypes/types";
+import { activeJoinCodes, INSTANCE, IS_MAIN } from "@/lib/instance";
 import { findQuestion, getQuiz, invalidateQuizCache, nextQuestion, parseQuiz, type Quiz } from "@/lib/quiz";
 import { createMediaUploadUrl, writeQuizContent } from "@/lib/quizStore";
 import { getAdminSupabase } from "@/lib/supabase/admin";
@@ -194,12 +195,23 @@ export async function createGame(teamCount: number, demo: boolean): Promise<Resu
     if (!quiz.questions.length) throw new Error("Quizzen har ingen spørgsmål – opret dem under “Rediger quiz”");
     const real = demo ? Math.min(4, Math.max(0, teamCount)) : Math.min(8, Math.max(1, teamCount));
     const total = demo ? 4 + real : real;
-    must(await sb.from("games").update({ active: false }).eq("active", true));
-    const { data: game } = must(
-      await sb.from("games").insert({ name: demo ? `Demo – ${NAME}` : NAME, is_demo: demo }).select("id").single(),
-    );
+    // end this instance's running game – never another quiz instance's (they share the database)
+    const ended = await sb.from("games").update({ active: false }).eq("active", true).eq("instance", INSTANCE);
+    if (ended.error) {
+      if (!IS_MAIN) throw new Error(`Databasen mangler games.instance – kør supabase/upgrade-instances.sql (${ended.error.message})`);
+      must(await sb.from("games").update({ active: false }).eq("active", true)); // SQL not run yet: the old behaviour
+    }
+    const fields = { name: demo ? `Demo – ${NAME}` : NAME, is_demo: demo };
+    let created = await sb.from("games").insert({ ...fields, instance: INSTANCE }).select("id").single();
+    if (created.error && IS_MAIN) created = await sb.from("games").insert(fields).select("id").single();
+    const { data: game } = must(created);
+    // codes are unique across every active game: a phone joins by code alone
+    const taken = await activeJoinCodes(sb);
     const codes = new Set<string>();
-    while (codes.size < total) codes.add(String(randomInt(1000, 10000)));
+    while (codes.size < total) {
+      const c = String(randomInt(1000, 10000));
+      if (!taken.has(c)) codes.add(c);
+    }
     const now = new Date().toISOString();
     must(
       await sb.from("teams").insert(
@@ -244,7 +256,8 @@ export async function addTeam(gameId: string, demo = false): Promise<Result> {
     if (teams.length >= 8) throw new Error("Der kan højst være 8 hold");
     const used = new Set(teams.map((t) => t.slot as number));
     const slot = [1, 2, 3, 4, 5, 6, 7, 8].find((s) => !used.has(s))!;
-    const codes = new Set(teams.map((t) => t.join_code as string));
+    const codes = await activeJoinCodes(sb); // unique across every active game (all quiz instances)
+    for (const t of teams) codes.add(t.join_code as string);
     let code = "";
     do code = String(randomInt(1000, 10000));
     while (codes.has(code));

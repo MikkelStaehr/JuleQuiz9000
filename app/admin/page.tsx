@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { isAdmin } from "@/lib/admin-auth";
+import { fetchActiveGame } from "@/lib/instance";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getQuiz } from "@/lib/quiz";
 import type { Game, TeamWithCode } from "@/lib/types";
@@ -22,13 +23,7 @@ async function AdminGate() {
   if (!(await isAdmin())) return <LoginForm />;
 
   const sb = getAdminSupabase();
-  const { data: game } = await sb
-    .from("games")
-    .select("*")
-    .eq("active", true)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const game = await fetchActiveGame<Game>(sb);
 
   let codes: TeamWithCode[] = [];
   if (game) {
